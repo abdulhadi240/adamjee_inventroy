@@ -317,7 +317,8 @@ export function SellComponentModal({
           label="Payment status"
           value={paymentStatus}
           onChange={setPaymentStatus}
-          options={PAYMENT_STATUSES}
+          // A part payment needs the amount received, which the sale form asks for
+          options={PAYMENT_STATUSES.filter((s) => s.value !== "Partial")}
         />
 
         <div className="flex flex-wrap justify-between gap-2 rounded-xl bg-canvas px-3.5 py-2.5 text-xs text-muted sm:col-span-2">

@@ -1,14 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  CalendarDays,
-  CreditCard,
-  ListFilter,
-  Tag,
-  User,
-} from "lucide-react";
+import { CalendarDays, CreditCard, ListFilter, Tag, User } from "lucide-react";
 import AddSale from "./AddSale";
 import SaleTable from "./SaleTable";
 import OverallSales from "./OverallSales";
@@ -19,6 +13,7 @@ import {
   ProductOption,
   CustomerOption,
   SupplierOption,
+  Sale,
   SalesStatsData,
 } from "@/lib/types";
 import { PAYMENT_METHODS, PAYMENT_STATUSES } from "@/lib/constants";
@@ -63,6 +58,9 @@ export default function SaleClientWrapper({
 }) {
   const router = useRouter();
   const [refreshKey, setRefreshKey] = useState(0);
+  // The sale opened in the form for editing, if any
+  const [editingSale, setEditingSale] = useState<Sale | null>(null);
+  const closeEdit = useCallback(() => setEditingSale(null), []);
   const triggerRefresh = () => {
     setRefreshKey((prevKey) => prevKey + 1);
     // Re-fetch server data (stats, product stock levels)
@@ -86,7 +84,7 @@ export default function SaleClientWrapper({
         hint: c.contact_number ? String(c.contact_number) : undefined,
       })),
     ],
-    [customers]
+    [customers],
   );
 
   // Any filter change starts the list again from page 1
@@ -97,7 +95,7 @@ export default function SaleClientWrapper({
     };
 
   const hasActiveFilters = Boolean(
-    statusFilter || methodFilter || customerFilter || typeFilter || dateFilter
+    statusFilter || methodFilter || customerFilter || typeFilter || dateFilter,
   );
 
   const clearFilters = () => {
@@ -120,6 +118,8 @@ export default function SaleClientWrapper({
             customers={customers}
             suppliers={suppliers}
             onSaleChange={triggerRefresh}
+            editSale={editingSale}
+            onEditClose={closeEdit}
           />
         }
       />
@@ -205,6 +205,7 @@ export default function SaleClientWrapper({
           typeFilter={typeFilter}
           dateFilter={dateFilter}
           onOrderChange={triggerRefresh}
+          onEdit={setEditingSale}
         />
       </AnimatedCard>
     </div>

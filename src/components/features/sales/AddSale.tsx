@@ -40,6 +40,7 @@ import {
   ProductOption,
   CustomerOption,
   SupplierOption,
+  Sale,
   SaleItem,
   ReplacementItem,
 } from "@/lib/types";
@@ -85,6 +86,10 @@ interface AddSaleProps {
   customers: CustomerOption[];
   suppliers?: SupplierOption[];
   onSaleChange: () => void;
+  /** A sale to edit; opens the form filled in with it. */
+  editSale?: Sale | null;
+  /** Called when the form closes after editing. */
+  onEditClose?: () => void;
 }
 
 /** Pill segmented control with a sliding highlight; mirrors value into a hidden input. */
@@ -336,7 +341,10 @@ export default function AddSale({
   customers: baseCustomers = [],
   suppliers = [],
   onSaleChange,
+  editSale = null,
+  onEditClose,
 }: AddSaleProps) {
+  const isEdit = editSale !== null;
   // "Add new …" shortcuts in the pickers
   const customerQuick = useQuickCreate(baseCustomers);
   const productQuick = useQuickCreate(baseProducts);
@@ -377,6 +385,31 @@ export default function AddSale({
   const [saleDate, setSaleDate] = useState(today);
   const [paymentMethod, setPaymentMethod] = useState("Cash");
   const [paymentStatus, setPaymentStatus] = useState("Paid");
+  // Money received now, when the customer pays only part of the amount
+  const [amountReceived, setAmountReceived] = useState(0);
+
+  // Lines sold out of a bundle are managed from the bundle page; here they
+  // are shown and counted, but not changed
+  const lockedItems = useMemo(
+    () => (editSale?.items ?? []).filter((i) => i.bundle_component_id !== null),
+    [editSale],
+  );
+  const lockedTotal = lockedItems.reduce(
+    (acc, i) => acc + i.quantity * Number(i.price_at_sale),
+    0,
+  );
+
+  // Units this sale already holds; they count as available while editing it
+  const heldQty = useMemo(() => {
+    const held: Record<string, number> = {};
+    for (const item of editSale?.items ?? []) {
+      if (item.product_id === null || item.bundle_component_id !== null)
+        continue;
+      const id = String(item.product_id);
+      held[id] = (held[id] ?? 0) + item.quantity;
+    }
+    return held;
+  }, [editSale]);
 
   const [tempProductId, setTempProductId] = useState<string | null>(null);
   const [tempQty, setTempQty] = useState(1);
@@ -391,7 +424,7 @@ export default function AddSale({
     item.third_party
       ? 999
       : (products.find((p) => String(p.id) === item.product_id)?.amount_stock ??
-        0);
+          0) + (heldQty[item.product_id] ?? 0);
 
   const customerOptions = (customers || []).map((c) => ({
     id: String(c.id),
@@ -421,20 +454,33 @@ export default function AddSale({
   const alreadyInCart =
     items.find((i) => i.product_id === tempProductId)?.quantity ?? 0;
   const tempMax = tempProduct
-    ? Math.max(tempProduct.amount_stock - alreadyInCart, 0)
+    ? Math.max(
+        tempProduct.amount_stock +
+          (heldQty[String(tempProduct.id)] ?? 0) -
+          alreadyInCart,
+        0,
+      )
     : 1;
 
-  const totalAmount = items.reduce(
-    (acc, item) => acc + item.quantity * item.sell_price,
-    0,
-  );
+  const totalAmount =
+    lockedTotal +
+    items.reduce((acc, item) => acc + item.quantity * item.sell_price, 0);
   const totalUnits = items.reduce((acc, item) => acc + item.quantity, 0);
   // Paid in goods rather than money
-  const replacementTotal = replacements.reduce(
-    (acc, r) => acc + r.quantity * r.value,
-    0,
-  );
+  // (fixed once the sale exists, so an edited sale keeps what it had)
+  const replacementTotal = isEdit
+    ? Number(editSale.trade_in_total ?? 0)
+    : replacements.reduce((acc, r) => acc + r.quantity * r.value, 0);
   const amountDue = totalAmount - replacementTotal;
+
+  const isPartial = paymentStatus === "Partial";
+  const received = isPartial
+    ? Math.min(amountReceived, Math.max(amountDue, 0))
+    : paymentStatus === "Paid"
+      ? Math.max(amountDue, 0)
+      : 0;
+  const balance = Math.max(amountDue, 0) - received;
+  const hasLines = items.length > 0 || lockedItems.length > 0;
   // What the cart would cost at each product's regular price
   const regularTotal = items.reduce(
     (acc, item) => acc + item.quantity * item.list_price,
@@ -453,6 +499,7 @@ export default function AddSale({
     setItems([]);
     setReplacements([]);
     setPaymentStatus("Paid");
+    setAmountReceived(0);
     setPaymentMethod("Cash");
     setSelectedCustomerId(null);
     setSaleDate(today());
@@ -461,7 +508,68 @@ export default function AddSale({
     setItemError(null);
     setItemFormKey((prev) => prev + 1);
     setShowForm(false);
-  }, []);
+    onEditClose?.();
+  }, [onEditClose]);
+
+  // Opening a sale for editing fills the form in with it
+  const editId = editSale?.id ?? null;
+  useEffect(() => {
+    if (!editSale) return;
+    let thirdPartyKey = 0;
+    setItems(
+      editSale.items
+        .filter((i) => i.bundle_component_id === null)
+        .map((i): SaleItem => {
+          const price = Number(i.price_at_sale);
+          if (i.product_id === null) {
+            return {
+              key: `tp-edit-${++thirdPartyKey}`,
+              product_id: "",
+              product_name: i.description ?? "Third-party item",
+              quantity: i.quantity,
+              sell_price: price,
+              list_price: price,
+              third_party: {
+                name: i.third_party_name ?? "",
+                cost: Number(i.cost_at_sale ?? 0),
+              },
+            };
+          }
+          const id = String(i.product_id);
+          return {
+            key: id,
+            product_id: id,
+            product_name: i.product?.product_name ?? "Product",
+            quantity: i.quantity,
+            sell_price: price,
+            // Compare against today's regular price when the product still has one
+            list_price: Number(
+              baseProducts.find((p) => String(p.id) === id)?.sell_price ??
+                price,
+            ),
+          };
+        }),
+    );
+    setReplacements([]);
+    setSelectedCustomerId(
+      editSale.customer_id !== null ? String(editSale.customer_id) : null,
+    );
+    setSaleDate(
+      editSale.sale_date
+        ? new Date(editSale.sale_date).toISOString().split("T")[0]
+        : today(),
+    );
+    setPaymentMethod(editSale.payment_method || "Cash");
+    setPaymentStatus(editSale.payment_status || "Paid");
+    setAmountReceived(Number(editSale.amount_paid ?? 0));
+    setTempProductId(null);
+    setTempQty(1);
+    setItemError(null);
+    setItemFormKey((prev) => prev + 1);
+    setShowForm(true);
+    // Only when a different sale is opened, not on every re-render of the list
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editId]);
 
   useEffect(() => {
     if (state !== processedStateRef.current && state.message) {
@@ -567,8 +675,12 @@ export default function AddSale({
         isOpen={showForm}
         onClose={handleDiscard}
         size="lg"
-        title="New sale"
-        description="Build the cart, then charge the customer."
+        title={isEdit ? `Edit sale ${editSale.invoice_code}` : "New sale"}
+        description={
+          isEdit
+            ? "Change the items, prices or payment. Stock is adjusted for you."
+            : "Build the cart, then charge the customer."
+        }
         footer={
           <>
             <Button type="button" variant="secondary" onClick={handleDiscard}>
@@ -578,11 +690,15 @@ export default function AddSale({
               type="submit"
               form="sale-form"
               variant="primary"
-              disabled={isPending || items.length === 0 || amountDue < 0}
+              disabled={isPending || !hasLines || amountDue < 0}
             >
               {isPending
                 ? "Processing…"
-                : `Charge ${formatCurrency(Math.max(amountDue, 0))}`}
+                : isEdit
+                  ? "Save changes"
+                  : paymentStatus === "Debt"
+                    ? "Save as debt"
+                    : `Charge ${formatCurrency(received)}`}
             </Button>
           </>
         }
@@ -602,6 +718,12 @@ export default function AddSale({
             type="hidden"
             name="replacements"
             value={JSON.stringify(replacements)}
+          />
+          {isEdit && <input type="hidden" name="sale_id" value={editSale.id} />}
+          <input
+            type="hidden"
+            name="amount_paid"
+            value={isPartial ? String(amountReceived) : ""}
           />
 
           {/* Sale details */}
@@ -639,6 +761,36 @@ export default function AddSale({
               onChange={setPaymentStatus}
             />
           </div>
+
+          {isPartial && (
+            <div className="flex flex-wrap items-end gap-x-6 gap-y-3 rounded-2xl border border-line bg-canvas/60 p-4">
+              <div className="w-44">
+                <p className="field-label">Amount received</p>
+                <PriceInput
+                  label="Amount received"
+                  value={amountReceived}
+                  onChange={setAmountReceived}
+                />
+              </div>
+              <div className="pb-0.5">
+                <p className="text-[11px] text-muted">Still owed</p>
+                <p
+                  className={`text-base font-semibold tabular-nums ${
+                    balance > 0 ? "text-amber-700" : "text-emerald-700"
+                  }`}
+                >
+                  {formatCurrency(balance)}
+                </p>
+              </div>
+              <p className="basis-full text-xs text-muted">
+                {amountReceived >= Math.max(amountDue, 0) && amountDue > 0
+                  ? "That covers the whole amount, so the sale will be saved as Paid."
+                  : amountReceived <= 0
+                    ? "Enter what the customer paid now. With nothing received the sale is saved as Debt."
+                    : "You can update this later by editing the sale as more is paid."}
+              </p>
+            </div>
+          )}
 
           {/* Add to cart */}
           <div className="rounded-2xl border border-line bg-canvas/60 p-4">
@@ -788,15 +940,17 @@ export default function AddSale({
                 <Store className="size-3.5" />
                 Third-party item
               </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => setShowReplacement(true)}
-              >
-                <ArrowLeftRight className="size-3.5" />
-                Replacement from customer
-              </Button>
+              {!isEdit && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setShowReplacement(true)}
+                >
+                  <ArrowLeftRight className="size-3.5" />
+                  Replacement from customer
+                </Button>
+              )}
             </div>
           </div>
 
@@ -911,6 +1065,57 @@ export default function AddSale({
             )}
           </div>
 
+          {/* Parts of the sale that are not changed from this form */}
+          {isEdit && (lockedItems.length > 0 || replacementTotal > 0) && (
+            <div>
+              <p className="mb-2 text-sm font-semibold text-ink">
+                Also on this sale
+              </p>
+              <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-canvas/60">
+                {lockedItems.map((item, index) => (
+                  <li
+                    key={`locked-${index}`}
+                    className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-ink">
+                        {item.product?.product_name ?? "Bundle part"}
+                      </p>
+                      <p className="text-xs text-muted">
+                        {item.quantity} × {formatCurrency(item.price_at_sale)} ·
+                        sold out of a bundle; change it from the bundle page
+                      </p>
+                    </div>
+                    <span className="text-sm font-semibold tabular-nums text-ink">
+                      {formatCurrency(
+                        item.quantity * Number(item.price_at_sale),
+                      )}
+                    </span>
+                  </li>
+                ))}
+                {(editSale.trade_ins ?? []).map((t, index) => (
+                  <li
+                    key={`trade-in-${index}`}
+                    className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-ink">
+                        {t.product_name}
+                      </p>
+                      <p className="text-xs text-muted">
+                        {t.quantity} × {formatCurrency(t.unit_value)} ·
+                        replacement received; already in your inventory
+                      </p>
+                    </div>
+                    <span className="text-sm font-semibold tabular-nums text-emerald-700">
+                      − {formatCurrency(t.quantity * Number(t.unit_value))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           {/* Items received from the customer as part payment */}
           {replacements.length > 0 && (
             <div>
@@ -969,8 +1174,11 @@ export default function AddSale({
               Notes (optional)
             </label>
             <textarea
+              // Re-created per sale so the saved note shows when editing
+              key={editId ?? "new"}
               id="notes"
               name="notes"
+              defaultValue={editSale?.notes ?? ""}
               rows={2}
               placeholder="e.g., Warranty card handed over"
               className="field resize-none"
@@ -1035,13 +1243,30 @@ export default function AddSale({
                 {formatCurrency(Math.max(amountDue, 0))}
               </motion.span>
             </div>
+            {amountDue > 0 && paymentStatus !== "Paid" && (
+              <div className="mt-1 flex flex-col gap-0.5 text-xs">
+                <div className="flex items-center justify-between text-muted">
+                  <span>Received now</span>
+                  <span className="tabular-nums">
+                    {formatCurrency(received)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between font-medium text-amber-700">
+                  <span>Still owed</span>
+                  <span className="tabular-nums">
+                    {formatCurrency(balance)}
+                  </span>
+                </div>
+              </div>
+            )}
             {amountDue < 0 && (
               <p
                 role="alert"
                 className="mt-1 text-xs font-medium text-rose-600"
               >
-                The replacement is worth more than the sale. Lower its value or
-                add more to the cart.
+                {isEdit
+                  ? "The total can't be less than the replacement already received on this sale."
+                  : "The replacement is worth more than the sale. Lower its value or add more to the cart."}
               </p>
             )}
           </div>

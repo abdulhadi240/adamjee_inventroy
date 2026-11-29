@@ -344,6 +344,14 @@ export interface Sale {
   sale_date: string;
   /** A minimal customer object containing only the name, or null. */
   customer: { name: string } | null;
+  /** The customer's id, or null for a walk-in sale. */
+  customer_id: number | null;
+  notes: string | null;
+  /**
+   * Money received so far. Only meaningful for a 'Partial' sale: 'Paid' means
+   * everything due was received and 'Debt' means nothing was.
+   */
+  amount_paid: number | null;
   /** Value of the items the customer handed over as part payment. */
   trade_in_total: number;
   /** Items received from the customer in replacement. */
@@ -360,6 +368,10 @@ export interface Sale {
     /** Third-party items: what was sold and who it was bought from. */
     description: string | null;
     third_party_name: string | null;
+    product_id: number | null;
+    cost_at_sale: number | null;
+    /** Set when the line was sold out of a bundle from the bundle page. */
+    bundle_component_id: number | null;
     product: {
       id: number;
       product_name: string;

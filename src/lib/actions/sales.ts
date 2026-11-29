@@ -12,7 +12,7 @@ import { getAuthUser } from "@/lib/supabase/auth";
 
 export async function insertSale(
   previousState: FormState,
-  formData: FormData
+  formData: FormData,
 ): Promise<FormState> {
   const supabase = await createClientServer();
   const user = await getAuthUser(supabase);
@@ -26,6 +26,19 @@ export async function insertSale(
   const notes = formData.get("notes") as string;
   const itemsJSON = formData.get("items") as string;
   const replacementsJSON = formData.get("replacements") as string | null;
+  // Set when an existing sale is being edited instead of a new one recorded
+  const saleId = Number(formData.get("sale_id")) || null;
+  const amountPaidRaw = formData.get("amount_paid");
+  const amount_paid =
+    typeof amountPaidRaw === "string" && amountPaidRaw.trim() !== ""
+      ? Number(amountPaidRaw)
+      : null;
+  if (
+    amount_paid !== null &&
+    (!Number.isFinite(amount_paid) || amount_paid < 0)
+  ) {
+    return { success: false, message: "Enter a valid amount received." };
+  }
 
   // Sent to create_new_sale as one list; "kind" tells the lines apart
   type SaleLine =
@@ -79,13 +92,17 @@ export async function insertSale(
           quantity,
           ...(price !== undefined && { price }),
         };
-      }
+      },
     );
-    if (sold.length === 0) return { success: false, message: "Cart is empty." };
+    // An edited sale may keep only lines sold out of a bundle, which are not
+    // part of this list; the database rejects a sale left with no lines at all
+    if (sold.length === 0 && !saleId)
+      return { success: false, message: "Cart is empty." };
 
     // Items the customer handed over as part payment
+    // Replacement items are fixed once the sale exists
     const replacements: SaleLine[] = (
-      JSON.parse(replacementsJSON || "[]") as ReplacementItem[]
+      saleId ? [] : (JSON.parse(replacementsJSON || "[]") as ReplacementItem[])
     ).map((r) => ({
       kind: "replacement",
       product_name: String(r.product_name ?? "").trim(),
@@ -127,7 +144,8 @@ export async function insertSale(
         if (!isAmount(line.value) || !isAmount(line.sell_price))
           return {
             success: false,
-            message: "Enter a valid value and price for every replacement item.",
+            message:
+              "Enter a valid value and price for every replacement item.",
           };
       }
     }
@@ -136,30 +154,54 @@ export async function insertSale(
     return { success: false, message: "Invalid items data." };
   }
 
-  const { error } = await supabase.rpc("create_new_sale", {
-    p_user_id: user.id,
+  const details = {
     p_customer_id: customer_id,
     p_payment_method: payment_method,
     p_payment_status: payment_status,
     p_sale_date: sale_date || new Date().toISOString(),
     p_notes: notes,
     p_items: items,
-  });
+  };
+
+  const { data: savedId, error } = saleId
+    ? await supabase.rpc("update_sale", { p_sale_id: saleId, ...details })
+    : await supabase.rpc("create_new_sale", { p_user_id: user.id, ...details });
 
   if (error) {
     console.error("Sale RPC Error:", error.message);
     return { success: false, message: error.message };
   }
 
+  // Records how much was received and settles the status to match
+  // (e.g. a "partial" payment of the full amount becomes Paid)
+  const { error: paymentError } = await supabase.rpc("set_sale_payment", {
+    p_sale_id: savedId,
+    p_payment_status: payment_status,
+    p_amount_paid: amount_paid,
+  });
+
   revalidatePath("/sales");
   revalidatePath("/inventory");
   revalidatePath("/dashboard");
-  return { success: true, message: "Sale recorded successfully!" };
+  revalidatePath("/reports");
+
+  if (paymentError) {
+    console.error("Sale payment error:", paymentError.message);
+    return {
+      success: false,
+      message: `The sale was saved, but the payment could not be recorded: ${paymentError.message}. Edit the sale to set it.`,
+    };
+  }
+
+  return {
+    success: true,
+    message: saleId ? "Sale updated." : "Sale recorded successfully!",
+  };
 }
 
 export async function updateSale(
   previousState: FormState | null,
-  formData: FormData
+  formData: FormData,
 ): Promise<FormState> {
   const supabase = await createClientServer();
   const id = Number(formData.get("sale_id"));
@@ -220,7 +262,7 @@ export async function getPaginatedSales(
   /** "replacement" or "third_party". */
   typeFilter?: string | null,
   /** Only sales on or after this moment (ISO timestamp). */
-  dateFrom?: string | null
+  dateFrom?: string | null,
 ) {
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
@@ -234,15 +276,17 @@ export async function getPaginatedSales(
     .from("sales")
     .select(
       `
-      id, invoice_code, total_amount, trade_in_total, payment_method, payment_status, sale_date,
+      id, invoice_code, total_amount, trade_in_total, amount_paid, payment_method, payment_status, sale_date,
+      customer_id, notes,
       customer:customers ( name ),
       trade_ins:sale_trade_ins ( product_name, quantity, unit_value, product_id ),
       items:sales_items (
-        quantity, price_at_sale, description, third_party_name,
+        quantity, price_at_sale, cost_at_sale, description, third_party_name,
+        product_id, bundle_component_id,
         product:products ( id, product_name, product_type, product_category )
       )${thirdPartyOnly ? ", third_party_lines:sales_items!inner ( id )" : ""}
     `,
-      { count: "exact" }
+      { count: "exact" },
     )
     .range(from, to)
     .order("invoice_code", { ascending: false });

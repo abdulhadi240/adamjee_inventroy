@@ -66,6 +66,8 @@ export const PAYMENT_METHODS = [
 
 export const PAYMENT_STATUSES = [
   { label: "Paid", value: "Paid" },
+  // Part of the amount received; the rest is still owed
+  { label: "Partial", value: "Partial" },
   { label: "Debt", value: "Debt" },
 ];
 

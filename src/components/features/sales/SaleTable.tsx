@@ -34,6 +34,8 @@ interface SaleTableProps {
   typeFilter: string | null;
   dateFilter: string | null;
   onOrderChange: () => void;
+  /** Opens a sale in the sale form for editing. */
+  onEdit: (sale: Sale) => void;
 }
 
 export default function SaleTable({
@@ -44,6 +46,7 @@ export default function SaleTable({
   typeFilter,
   dateFilter,
   onOrderChange,
+  onEdit,
 }: SaleTableProps) {
   const [sales, setSales] = useState<Sale[]>([]);
   const [loading, setLoading] = useState(true);
@@ -139,6 +142,7 @@ export default function SaleTable({
                 index={index}
                 onViewItems={() => setViewingSaleItems(sale)}
                 onOrderChange={onOrderChange}
+                onEdit={() => onEdit(sale)}
               />
             ))}
           </tbody>

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { formatCurrency, formatDate } from "@/lib/utils/formatters";
 import { Sale } from "@/lib/types";
 import { PaymentBadge } from "./SaleRow";
+import { amountDue, amountOwed, amountReceived } from "@/lib/utils/sales";
 import BundleContentsToggle from "@/components/features/bundles/BundleContents";
 
 interface SaleItemsModalProps {
@@ -107,7 +108,7 @@ export default function SaleItemsModal({ sale, onClose }: SaleItemsModalProps) {
             </div>
           )}
 
-          <div className="flex items-center justify-between rounded-xl bg-navy-50 px-4 py-3">
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-navy-50 px-4 py-3">
             <PaymentBadge status={sale.payment_status || "Paid"} />
             <div className="text-right">
               {Number(sale.trade_in_total) > 0 && (
@@ -117,13 +118,21 @@ export default function SaleItemsModal({ sale, onClose }: SaleItemsModalProps) {
                 </p>
               )}
               <p className="text-[11px] text-muted">
-                {Number(sale.trade_in_total) > 0 ? "Customer paid" : "Total"}
+                {Number(sale.trade_in_total) > 0 ? "Customer pays" : "Total"}
               </p>
               <p className="text-lg font-semibold tabular-nums text-navy-800">
-                {formatCurrency(
-                  Number(sale.total_amount) - Number(sale.trade_in_total || 0)
-                )}
+                {formatCurrency(amountDue(sale))}
               </p>
+              {amountOwed(sale) > 0 && (
+                <p className="text-[11px] tabular-nums">
+                  <span className="text-muted">
+                    Received {formatCurrency(amountReceived(sale))} ·{" "}
+                  </span>
+                  <span className="font-semibold text-amber-700">
+                    owed {formatCurrency(amountOwed(sale))}
+                  </span>
+                </p>
+              )}
             </div>
           </div>
         </>
