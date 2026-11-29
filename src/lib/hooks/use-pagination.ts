@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 
 export function usePagination() {
@@ -15,5 +16,17 @@ export function usePagination() {
     router.push(`${pathname}?${params.toString()}`);
   };
 
-  return { currentPage, handlePageChange };
+  /**
+   * Back to the first page. Call when a filter changes, so a shorter result
+   * list is not opened on a page that no longer exists.
+   */
+  const resetPage = useCallback(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("page")) return;
+    params.delete("page");
+    const query = params.toString();
+    router.replace(query ? `${pathname}?${query}` : pathname);
+  }, [router, pathname]);
+
+  return { currentPage, handlePageChange, resetPage };
 }

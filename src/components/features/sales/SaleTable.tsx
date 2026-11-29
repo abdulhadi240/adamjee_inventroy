@@ -11,10 +11,28 @@ import SaleRow from "@/components/features/sales/SaleRow";
 import SaleItemsModal from "@/components/features/sales/SaleItemsModal";
 import { Sale } from "@/lib/types";
 
+/**
+ * Start of the chosen date range as an ISO timestamp. Worked out in the
+ * browser so "today" means the shop's own day, not the server's.
+ */
+function dateRangeStart(preset: string | null): string | null {
+  if (!preset) return null;
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  if (preset === "last_7_days") start.setDate(start.getDate() - 6);
+  else if (preset === "last_30_days") start.setDate(start.getDate() - 29);
+  else if (preset === "this_month") start.setDate(1);
+  else if (preset !== "today") return null;
+  return start.toISOString();
+}
+
 interface SaleTableProps {
   refreshKey?: number;
   statusFilter: string | null;
   methodFilter: string | null;
+  customerFilter: string | null;
+  typeFilter: string | null;
+  dateFilter: string | null;
   onOrderChange: () => void;
 }
 
@@ -22,6 +40,9 @@ export default function SaleTable({
   refreshKey,
   statusFilter,
   methodFilter,
+  customerFilter,
+  typeFilter,
+  dateFilter,
   onOrderChange,
 }: SaleTableProps) {
   const [sales, setSales] = useState<Sale[]>([]);
@@ -34,6 +55,8 @@ export default function SaleTable({
   const searchQuery = searchParams.get("search") || "";
 
   useEffect(() => {
+    // Ignore a slower, older request that lands after a newer one
+    let stale = false;
     const fetchData = async () => {
       try {
         const res = await getPaginatedSales(
@@ -41,18 +64,43 @@ export default function SaleTable({
           PAGE_SIZE,
           statusFilter,
           methodFilter,
-          searchQuery
+          searchQuery,
+          customerFilter,
+          typeFilter,
+          dateRangeStart(dateFilter)
         );
+        if (stale) return;
         setSales(res.data as unknown as Sale[]);
         setTotalPages(Math.ceil(res.total / PAGE_SIZE));
       } catch (err) {
         console.error(err);
       } finally {
-        setLoading(false);
+        if (!stale) setLoading(false);
       }
     };
     fetchData();
-  }, [currentPage, refreshKey, statusFilter, methodFilter, searchQuery]);
+    return () => {
+      stale = true;
+    };
+  }, [
+    currentPage,
+    refreshKey,
+    statusFilter,
+    methodFilter,
+    customerFilter,
+    typeFilter,
+    dateFilter,
+    searchQuery,
+  ]);
+
+  const isFiltered = Boolean(
+    statusFilter ||
+      methodFilter ||
+      customerFilter ||
+      typeFilter ||
+      dateFilter ||
+      searchQuery
+  );
 
   return (
     <>
@@ -98,9 +146,9 @@ export default function SaleTable({
         {!loading && sales.length === 0 && (
           <EmptyState
             icon={Receipt}
-            title="No sales yet"
+            title={isFiltered ? "No matching sales" : "No sales yet"}
             description={
-              statusFilter || methodFilter || searchQuery
+              isFiltered
                 ? "No invoices match the current filters."
                 : "Record your first sale to see it here."
             }

@@ -21,6 +21,16 @@ interface SelectMenuProps {
   searchable?: boolean;
   searchPlaceholder?: string;
   disabled?: boolean;
+  /** Submits the value with the surrounding form under this name. */
+  name?: string;
+  /** Shown on the button while nothing is selected. */
+  placeholder?: string;
+  /** Compact height for table rows. */
+  size?: "sm" | "md";
+  /** Keeps the label for screen readers only (e.g. inside a table cell). */
+  hideLabel?: boolean;
+  /** Extra classes for the button. */
+  className?: string;
 }
 
 const MAX_HEIGHT = 280;
@@ -38,6 +48,11 @@ export default function SelectMenu({
   searchable = false,
   searchPlaceholder = "Search…",
   disabled = false,
+  name,
+  placeholder = "Select…",
+  size = "md",
+  hideLabel = false,
+  className = "",
 }: SelectMenuProps) {
   const listId = useId();
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -83,7 +98,9 @@ export default function SelectMenu({
       const openUp = below < 180 && above > below;
       setPosition({
         left: rect.left,
-        width: rect.width,
+        // A compact button in a table can be narrower than its options
+        minWidth: rect.width,
+        width: Math.max(rect.width, 160),
         maxHeight: Math.min(MAX_HEIGHT, openUp ? above : below),
         ...(openUp
           ? { bottom: window.innerHeight - rect.top + 6 }
@@ -157,9 +174,10 @@ export default function SelectMenu({
 
   return (
     <div>
-      <label htmlFor={id} className="field-label">
+      <label htmlFor={id} className={hideLabel ? "sr-only" : "field-label"}>
         {label}
       </label>
+      {name && <input type="hidden" name={name} value={value} />}
       <button
         ref={buttonRef}
         id={id}
@@ -172,10 +190,12 @@ export default function SelectMenu({
         onClick={() => (isOpen ? close() : open())}
         onKeyDown={handleKeyDown}
         className={`field flex cursor-pointer items-center justify-between gap-2 text-left ${
-          isOpen ? "border-navy-500 ring-4 ring-navy-500/10" : ""
-        }`}
+          size === "sm" ? "h-8 rounded-lg px-2.5 py-1 text-xs" : ""
+        } ${isOpen ? "border-navy-500 ring-4 ring-navy-500/10" : ""} ${className}`}
       >
-        <span className="truncate">{selected?.label ?? "Select…"}</span>
+        <span className={`truncate ${selected ? "" : "text-muted/70"}`}>
+          {selected?.label ?? placeholder}
+        </span>
         <ChevronDown
           className={`size-4 shrink-0 text-muted transition-transform ${
             isOpen ? "rotate-180" : ""

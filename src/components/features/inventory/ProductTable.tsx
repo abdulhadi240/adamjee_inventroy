@@ -12,11 +12,15 @@ import { Product } from "@/lib/types";
 
 interface ProductTableProps {
   selectedFilter: string | null;
+  categoryFilter: string | null;
+  supplierFilter: string | null;
   refreshKey: number;
 }
 
 export default function ProductTable({
   selectedFilter,
+  categoryFilter,
+  supplierFilter,
   refreshKey,
 }: ProductTableProps) {
   const [products, setProducts] = useState<Product[]>([]);
@@ -28,24 +32,40 @@ export default function ProductTable({
   const searchQuery = searchParams.get("search") || "";
 
   useEffect(() => {
+    // A filter change also resets the page, so two requests can overlap;
+    // only the latest one may update the table.
+    let cancelled = false;
     const fetchData = async () => {
       try {
         const res = await getPaginatedProductsByUser(
           currentPage,
           PAGE_SIZE,
           selectedFilter,
-          searchQuery
+          searchQuery,
+          categoryFilter,
+          supplierFilter
         );
+        if (cancelled) return;
         setProducts(res.data);
         setTotalPages(Math.ceil(res.total / PAGE_SIZE));
       } catch (err) {
         console.error(err);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     };
     fetchData();
-  }, [currentPage, selectedFilter, refreshKey, searchQuery]);
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    currentPage,
+    selectedFilter,
+    categoryFilter,
+    supplierFilter,
+    refreshKey,
+    searchQuery,
+  ]);
 
   return (
     <div>
@@ -82,7 +102,7 @@ export default function ProductTable({
             icon={PackageSearch}
             title="No products found"
             description={
-              searchQuery || selectedFilter
+              searchQuery || selectedFilter || categoryFilter || supplierFilter
                 ? "Try a different search or filter."
                 : "Add your first product to start tracking stock."
             }

@@ -301,18 +301,21 @@ export default function ProductOverviewTab({
                 ))}
               </LabeledSelect>
               <LabeledInput
-                id="buy_price"
-                label="Cost price (Rs)"
-                name="buy_price"
-                type="number"
-                defaultValue={product.buy_price}
-              />
-              <LabeledInput
                 id="sell_price"
                 label="Sell price (Rs)"
                 name="sell_price"
                 type="number"
+                min={0}
                 defaultValue={product.sell_price}
+                required
+              />
+              <LabeledInput
+                id="buy_price"
+                label="Cost price (Rs, optional)"
+                name="buy_price"
+                type="number"
+                min={0}
+                defaultValue={product.buy_price}
               />
             </div>
           ) : (

@@ -169,7 +169,9 @@ export async function getPaginatedOrders(
   page: number,
   pageSize: number,
   filter: string | null,
-  searchQuery?: string
+  searchQuery?: string,
+  /** A supplier id, or "none" for orders with no supplier. */
+  supplierFilter?: string | null
 ) {
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
@@ -205,6 +207,12 @@ export async function getPaginatedOrders(
 
   if (searchQuery) {
     query = query.ilike("po_code", `%${searchQuery}%`);
+  }
+
+  if (supplierFilter === "none") {
+    query = query.is("supplier_id", null);
+  } else if (supplierFilter) {
+    query = query.eq("supplier_id", supplierFilter);
   }
 
   const { data, error, count } = await query;

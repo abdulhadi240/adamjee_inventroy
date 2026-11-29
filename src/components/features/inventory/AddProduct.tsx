@@ -209,15 +209,6 @@ export function ProductFormModal({
               required
             />
             <LabeledInput
-              label="Cost price (Rs)"
-              id="priceBuy"
-              name="buy_price"
-              type="number"
-              placeholder="e.g., 75000"
-              min={0}
-              required
-            />
-            <LabeledInput
               label="Sell price (Rs)"
               id="priceSell"
               name="sell_price"
@@ -225,6 +216,14 @@ export function ProductFormModal({
               placeholder="e.g., 149000"
               min={0}
               required
+            />
+            <LabeledInput
+              label="Cost price (Rs, optional)"
+              id="priceBuy"
+              name="buy_price"
+              type="number"
+              placeholder="e.g., 75000"
+              min={0}
             />
           </div>
         </form>

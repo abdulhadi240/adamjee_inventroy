@@ -55,15 +55,18 @@ export async function insertProduct(
     !type ||
     !category ||
     !amountStockStr ||
-    !priceBuyStr ||
     !priceSellStr ||
     !supplierIDStr
   ) {
-    return { success: false, message: "All fields are required." };
+    return {
+      success: false,
+      message: "All fields are required, except the cost price.",
+    };
   }
 
   const amount_stock = parseFloat(amountStockStr);
-  const buy_price = parseFloat(priceBuyStr);
+  // The cost price is optional; left empty it is recorded as zero
+  const buy_price = priceBuyStr ? parseFloat(priceBuyStr) : 0;
   const sell_price = parseFloat(priceSellStr);
   const supplier_id = parseInt(supplierIDStr, 10);
 
@@ -138,7 +141,9 @@ export async function updateProduct(
   const product_name = formData.get("product_name") as string;
   const product_type = formData.get("product_type") as string;
   const product_category = formData.get("product_category") as string;
-  const buy_price = parseFloat(formData.get("buy_price") as string);
+  // The cost price is optional; left empty it is recorded as zero
+  const buyPriceStr = (formData.get("buy_price") as string | null) ?? "";
+  const buy_price = buyPriceStr.trim() === "" ? 0 : parseFloat(buyPriceStr);
   const sell_price = parseFloat(formData.get("sell_price") as string);
   const imageFile = formData.get("image_file") as File | null;
 
@@ -155,6 +160,13 @@ export async function updateProduct(
 
   if (!product_name || !product_type || !product_category) {
     return { success: false, message: "Please fill all required fields." };
+  }
+
+  if (isNaN(sell_price) || sell_price < 0) {
+    return { success: false, message: "Enter a sell price." };
+  }
+  if (isNaN(buy_price) || buy_price < 0) {
+    return { success: false, message: "Enter a valid cost price." };
   }
 
   const { error } = await supabase
@@ -545,7 +557,11 @@ export async function getPaginatedProductsByUser(
   page: number,
   pageSize: number,
   filter: string | null,
-  searchQuery?: string
+  searchQuery?: string,
+  /** Exact category name, or "__none__" for products without a category. */
+  category?: string | null,
+  /** Supplier id, or "__none__" for products without a supplier. */
+  supplierId?: string | null
 ) {
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
@@ -577,6 +593,18 @@ export async function getPaginatedProductsByUser(
 
   if (searchQuery) {
     query = query.ilike("product_name", `%${searchQuery}%`);
+  }
+
+  if (category === "__none__") {
+    query = query.or('product_category.is.null,product_category.eq.""');
+  } else if (category) {
+    query = query.eq("product_category", category);
+  }
+
+  if (supplierId === "__none__") {
+    query = query.is("supplier_id", null);
+  } else if (supplierId) {
+    query = query.eq("supplier_id", supplierId);
   }
 
   const { data, error, count } = await query;

@@ -226,11 +226,21 @@ export async function getPaginatedSales(
   pageSize: number,
   statusFilter: string | null,
   methodFilter: string | null,
-  searchQuery?: string
+  searchQuery?: string,
+  /** A customer id, or "walk_in" for sales with no customer. */
+  customerFilter?: string | null,
+  /** "replacement" or "third_party". */
+  typeFilter?: string | null,
+  /** Only sales on or after this moment (ISO timestamp). */
+  dateFrom?: string | null
 ) {
   const from = (page - 1) * pageSize;
   const to = from + pageSize - 1;
   const supabase = await createClientServer();
+
+  // A second, inner-joined copy of the items keeps only sales that have a
+  // third-party line. "items" below is untouched, so it still lists them all.
+  const thirdPartyOnly = typeFilter === "third_party";
 
   let query = supabase
     .from("sales")
@@ -242,7 +252,7 @@ export async function getPaginatedSales(
       items:sales_items (
         quantity, price_at_sale, description, third_party_name,
         product:products ( id, product_name, product_type, product_category )
-      )
+      )${thirdPartyOnly ? ", third_party_lines:sales_items!inner ( id )" : ""}
     `,
       { count: "exact" }
     )
@@ -259,6 +269,22 @@ export async function getPaginatedSales(
 
   if (searchQuery) {
     query = query.ilike("invoice_code", `%${searchQuery}%`);
+  }
+
+  if (customerFilter === "walk_in") {
+    query = query.is("customer_id", null);
+  } else if (customerFilter) {
+    query = query.eq("customer_id", customerFilter);
+  }
+
+  if (thirdPartyOnly) {
+    query = query.is("third_party_lines.product_id", null);
+  } else if (typeFilter === "replacement") {
+    query = query.gt("trade_in_total", 0);
+  }
+
+  if (dateFrom) {
+    query = query.gte("sale_date", dateFrom);
   }
 
   const { data, error, count } = await query;

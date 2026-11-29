@@ -1,5 +1,6 @@
 "use client";
 
+import SelectMenu from "@/components/ui/SelectMenu";
 import { notify, confirmDialog } from "@/components/ui/Dialog";
 import { useState, useTransition } from "react";
 import { motion } from "motion/react";
@@ -159,20 +160,16 @@ export default function OrderRow({
 
       <td>
         {isEditing ? (
-          <select
+          <SelectMenu
+            id={`order-${order.id}-status`}
+            label="Order status"
+            hideLabel
+            size="sm"
             value={editData.status}
-            onChange={(e) =>
-              setEditData({ ...editData, status: e.target.value })
-            }
-            className="field w-fit cursor-pointer py-1.5"
+            onChange={(status) => setEditData({ ...editData, status })}
+            options={ORDER_STATUSES}
             disabled={busy}
-          >
-            {ORDER_STATUSES.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </select>
+          />
         ) : (
           <OrderStatusBadge status={order.status} />
         )}

@@ -13,12 +13,14 @@ import { Order } from "@/lib/types";
 
 interface OrderTableProps {
   selectedFilter: string | null;
+  supplierFilter: string | null;
   refreshKey: number;
   onOrderChange: () => void;
 }
 
 export default function OrderTable({
   selectedFilter,
+  supplierFilter,
   refreshKey,
   onOrderChange,
 }: OrderTableProps) {
@@ -34,24 +36,31 @@ export default function OrderTable({
   const searchQuery = searchParams.get("search") || "";
 
   useEffect(() => {
+    // Ignore a slower, older request that lands after a newer one
+    let stale = false;
     const fetchData = async () => {
       try {
         const res = await getPaginatedOrders(
           currentPage,
           PAGE_SIZE,
           selectedFilter,
-          searchQuery
+          searchQuery,
+          supplierFilter
         );
+        if (stale) return;
         setOrders(res.data as unknown as Order[]);
         setTotalPages(Math.ceil(res.total / PAGE_SIZE));
       } catch (err: unknown) {
         console.error(err);
       } finally {
-        setLoading(false);
+        if (!stale) setLoading(false);
       }
     };
     fetchData();
-  }, [currentPage, selectedFilter, refreshKey, searchQuery]);
+    return () => {
+      stale = true;
+    };
+  }, [currentPage, selectedFilter, supplierFilter, refreshKey, searchQuery]);
 
   return (
     <>
@@ -97,7 +106,11 @@ export default function OrderTable({
           <EmptyState
             icon={ClipboardList}
             title="No purchase orders here"
-            description="Create a purchase order to restock products from a supplier."
+            description={
+              supplierFilter || searchQuery
+                ? "No purchase orders match the current filters."
+                : "Create a purchase order to restock products from a supplier."
+            }
           />
         )}
       </div>

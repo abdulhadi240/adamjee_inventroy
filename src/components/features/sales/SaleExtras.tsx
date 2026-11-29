@@ -47,9 +47,11 @@ export function ThirdPartyItemModal({
     setPrice("");
   }, [isOpen]);
 
-  const costValue = parseAmount(cost);
-  // Left empty, the item is sold at what it cost
-  const priceValue = price.trim() === "" ? costValue : parseAmount(price);
+  // The sell price is what matters at the counter; the cost can be left out
+  // (counted as zero) when it is not known yet
+  const costKnown = cost.trim() !== "";
+  const costValue = costKnown ? parseAmount(cost) : 0;
+  const priceValue = parseAmount(price);
   const valid =
     description.trim() !== "" && costValue !== null && priceValue !== null;
 
@@ -109,8 +111,20 @@ export function ThirdPartyItemModal({
         />
         <div className="grid gap-4 sm:grid-cols-2">
           <LabeledInput
+            id="tp_price"
+            label="Sell price (Rs)"
+            type="number"
+            inputMode="numeric"
+            min={0}
+            step={1}
+            placeholder="What the customer pays"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+            required
+          />
+          <LabeledInput
             id="tp_cost"
-            label="Cost (Rs)"
+            label="Cost (Rs, optional)"
             type="number"
             inputMode="numeric"
             min={0}
@@ -118,37 +132,24 @@ export function ThirdPartyItemModal({
             placeholder="What you pay for it"
             value={cost}
             onChange={(e) => setCost(e.target.value)}
-            required
-          />
-          <LabeledInput
-            id="tp_price"
-            label="Sell price (Rs)"
-            type="number"
-            inputMode="numeric"
-            min={0}
-            step={1}
-            placeholder={
-              costValue !== null
-                ? `Same as cost (${costValue})`
-                : "Same as cost"
-            }
-            value={price}
-            onChange={(e) => setPrice(e.target.value)}
           />
         </div>
-        {costValue !== null && priceValue !== null && (
-          <p className="text-xs text-muted">
-            Profit on this item:{" "}
-            <span
-              className={`font-semibold ${
-                priceValue - costValue < 0 ? "text-rose-600" : "text-ink"
-              }`}
-            >
-              {formatCurrency(priceValue - costValue)}
-            </span>
-            . You can still change the price and quantity in the cart.
-          </p>
-        )}
+        <p className="text-xs text-muted">
+          {costKnown && costValue !== null && priceValue !== null && (
+            <>
+              Profit on this item:{" "}
+              <span
+                className={`font-semibold ${
+                  priceValue - costValue < 0 ? "text-rose-600" : "text-ink"
+                }`}
+              >
+                {formatCurrency(priceValue - costValue)}
+              </span>
+              .{" "}
+            </>
+          )}
+          You can still change the sell price and quantity in the cart.
+        </p>
       </form>
     </Modal>
   );

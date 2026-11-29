@@ -1,5 +1,6 @@
 "use client";
 
+import SelectMenu from "@/components/ui/SelectMenu";
 import { notify, confirmDialog } from "@/components/ui/Dialog";
 import { useState, useTransition } from "react";
 import { motion } from "motion/react";
@@ -155,20 +156,18 @@ export default function SaleRow({
 
       <td className="hidden text-muted lg:table-cell">
         {isEditing ? (
-          <select
+          <SelectMenu
+            id={`sale-${sale.id}-method`}
+            label="Payment method"
+            hideLabel
+            size="sm"
             value={editData.payment_method}
-            onChange={(e) =>
-              setEditData({ ...editData, payment_method: e.target.value })
+            onChange={(payment_method) =>
+              setEditData({ ...editData, payment_method })
             }
-            className="field h-8 cursor-pointer py-1 text-xs"
+            options={PAYMENT_METHODS}
             disabled={isPending}
-          >
-            {PAYMENT_METHODS.map((method) => (
-              <option key={method.value} value={method.value}>
-                {method.label}
-              </option>
-            ))}
-          </select>
+          />
         ) : (
           sale.payment_method
         )}
@@ -176,20 +175,18 @@ export default function SaleRow({
 
       <td>
         {isEditing ? (
-          <select
+          <SelectMenu
+            id={`sale-${sale.id}-status`}
+            label="Payment status"
+            hideLabel
+            size="sm"
             value={editData.payment_status}
-            onChange={(e) =>
-              setEditData({ ...editData, payment_status: e.target.value })
+            onChange={(payment_status) =>
+              setEditData({ ...editData, payment_status })
             }
-            className="field h-8 cursor-pointer py-1 text-xs"
+            options={PAYMENT_STATUSES}
             disabled={isPending}
-          >
-            {PAYMENT_STATUSES.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </select>
+          />
         ) : (
           <PaymentBadge status={status} />
         )}
