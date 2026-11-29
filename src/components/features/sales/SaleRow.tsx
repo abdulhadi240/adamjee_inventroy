@@ -51,7 +51,6 @@ export default function SaleRow({
   const [isPending, startTransition] = useTransition();
 
   const status = sale.payment_status || "Paid";
-  const isPaid = status === "Paid";
 
   const [editData, setEditData] = useState({
     payment_status: status,
@@ -220,9 +219,8 @@ export default function SaleRow({
               <button
                 type="button"
                 onClick={() => setIsEditing(true)}
-                disabled={isPaid}
                 aria-label="Edit"
-                title={isPaid ? "Paid invoices can't be edited" : "Edit"}
+                title="Edit"
                 className={`${iconBtn} hover:bg-navy-50 hover:text-navy-700`}
               >
                 <Pencil className="size-3.5" />
@@ -230,9 +228,9 @@ export default function SaleRow({
               <button
                 type="button"
                 onClick={handleDelete}
-                disabled={isPaid || isPending}
+                disabled={isPending}
                 aria-label="Delete"
-                title={isPaid ? "Paid invoices can't be deleted" : "Delete"}
+                title="Delete"
                 className={`${iconBtn} hover:bg-rose-50 hover:text-rose-600`}
               >
                 <Trash2 className="size-3.5" />

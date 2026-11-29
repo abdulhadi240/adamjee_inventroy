@@ -192,20 +192,6 @@ export async function updateSale(
 export async function deleteSale(saleId: number): Promise<FormState> {
   const supabase = await createClientServer();
 
-  const { data: sales, error: fetchError } = await supabase
-    .from("sales")
-    .select("payment_status")
-    .eq("id", saleId)
-    .single();
-
-  if (fetchError) {
-    return { success: false, message: "Could not find the sales." };
-  }
-
-  if (sales.payment_status === "Paid") {
-    return { success: false, message: "Cannot delete a paid sales." };
-  }
-
   const { error: deleteError } = await supabase
     .from("sales")
     .delete()
@@ -218,6 +204,8 @@ export async function deleteSale(saleId: number): Promise<FormState> {
 
   revalidatePath("/sales");
   revalidatePath("/inventory");
+  revalidatePath("/dashboard");
+  revalidatePath("/reports");
   return { success: true, message: "Sale deleted and stock restored." };
 }
 

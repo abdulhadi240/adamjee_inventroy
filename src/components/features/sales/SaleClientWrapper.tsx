@@ -130,7 +130,7 @@ export default function SaleClientWrapper({
         <div className="flex flex-col gap-3 p-5 pb-4 sm:flex-row sm:items-center sm:justify-between">
           <CardHeader
             title="Transactions"
-            subtitle="Paid invoices are locked from editing"
+            subtitle="Edit or delete any invoice; deleting puts its stock back"
             className="mb-0"
           />
           <div className="flex flex-wrap items-center gap-2 sm:justify-end">

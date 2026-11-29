@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Boxes, Tag, Truck } from "lucide-react";
+import Link from "next/link";
+import { Boxes, ScanLine, Tag, Truck } from "lucide-react";
 import AddProduct from "@/components/features/inventory/AddProduct";
 import ProductTable from "@/components/features/inventory/ProductTable";
 import FilterDropdown, { DropdownOption } from "@/components/ui/FilterDropdown";
@@ -110,7 +111,16 @@ export default function InventoryClientWrapper({
         title="Inventory"
         description="Track stock levels, pricing and suppliers for every product."
         actions={
-          <AddProduct suppliers={suppliers} onOrderChange={triggerRefresh} />
+          <>
+            <Link
+              href="/inventory/import"
+              className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-full border border-line bg-white px-4.5 text-sm font-semibold text-ink transition-colors duration-150 hover:border-navy-200 hover:bg-navy-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-navy-500/20"
+            >
+              <ScanLine className="size-4" />
+              Bulk import
+            </Link>
+            <AddProduct suppliers={suppliers} onOrderChange={triggerRefresh} />
+          </>
         }
       />
 
