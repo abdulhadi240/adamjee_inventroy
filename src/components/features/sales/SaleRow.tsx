@@ -135,8 +135,22 @@ export default function SaleRow({
         </button>
       </td>
 
-      <td className="text-right font-semibold tabular-nums">
-        {formatCurrency(sale.total_amount)}
+      <td className="text-right tabular-nums">
+        <p className="font-semibold">{formatCurrency(sale.total_amount)}</p>
+        {/* Part of the total paid with an item handed over by the customer */}
+        {Number(sale.trade_in_total) > 0 && (
+          <>
+            <p className="whitespace-nowrap text-[11px] font-medium text-emerald-700">
+              Replacement − {formatCurrency(sale.trade_in_total)}
+            </p>
+            <p className="whitespace-nowrap text-[11px] text-muted">
+              Paid{" "}
+              {formatCurrency(
+                Number(sale.total_amount) - Number(sale.trade_in_total)
+              )}
+            </p>
+          </>
+        )}
       </td>
 
       <td className="hidden text-muted lg:table-cell">
