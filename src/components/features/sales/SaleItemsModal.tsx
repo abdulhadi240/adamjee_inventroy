@@ -49,12 +49,21 @@ export default function SaleItemsModal({ sale, onClose }: SaleItemsModalProps) {
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-ink">
-                    {item.product?.product_name ?? "Product not found"}
+                    {item.product?.product_name ??
+                      item.description ??
+                      "Product not found"}
                   </p>
                   <p className="text-xs text-muted">
                     {item.quantity} × {formatCurrency(item.price_at_sale)}
                     {item.product?.product_category
                       ? ` · ${item.product.product_category}`
+                      : ""}
+                    {!item.product && item.description
+                      ? ` · Third party${
+                          item.third_party_name
+                            ? `: ${item.third_party_name}`
+                            : ""
+                        }`
                       : ""}
                   </p>
                   <BundleContentsToggle
@@ -68,12 +77,52 @@ export default function SaleItemsModal({ sale, onClose }: SaleItemsModalProps) {
               </motion.li>
             ))}
           </ul>
+
+          {/* Items the customer handed over as part payment */}
+          {sale.trade_ins?.length > 0 && (
+            <div>
+              <p className="mb-1.5 text-xs font-semibold text-ink">
+                Replacement received from customer
+              </p>
+              <ul className="divide-y divide-line rounded-xl border border-line">
+                {sale.trade_ins.map((t, index) => (
+                  <li
+                    key={index}
+                    className="flex items-center justify-between gap-3 px-3 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium text-ink">
+                        {t.product_name}
+                      </p>
+                      <p className="text-xs text-muted">
+                        {t.quantity} × {formatCurrency(t.unit_value)}
+                      </p>
+                    </div>
+                    <span className="text-sm font-semibold tabular-nums text-emerald-700">
+                      − {formatCurrency(t.quantity * Number(t.unit_value))}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
           <div className="flex items-center justify-between rounded-xl bg-navy-50 px-4 py-3">
             <PaymentBadge status={sale.payment_status || "Paid"} />
             <div className="text-right">
-              <p className="text-[11px] text-muted">Total</p>
+              {Number(sale.trade_in_total) > 0 && (
+                <p className="text-[11px] tabular-nums text-muted">
+                  Sale total {formatCurrency(sale.total_amount)} · replacement −{" "}
+                  {formatCurrency(sale.trade_in_total)}
+                </p>
+              )}
+              <p className="text-[11px] text-muted">
+                {Number(sale.trade_in_total) > 0 ? "Customer paid" : "Total"}
+              </p>
               <p className="text-lg font-semibold tabular-nums text-navy-800">
-                {formatCurrency(sale.total_amount)}
+                {formatCurrency(
+                  Number(sale.total_amount) - Number(sale.trade_in_total || 0)
+                )}
               </p>
             </div>
           </div>

@@ -2,7 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { createClientServer } from "@/lib/supabase/server";
-import { FormState, SaleItemState, SalesStatsData } from "@/lib/types";
+import {
+  FormState,
+  ReplacementItem,
+  SaleItemState,
+  SalesStatsData,
+} from "@/lib/types";
 import { getAuthUser } from "@/lib/supabase/auth";
 
 export async function insertSale(
@@ -20,30 +25,112 @@ export async function insertSale(
   const sale_date = formData.get("sale_date") as string;
   const notes = formData.get("notes") as string;
   const itemsJSON = formData.get("items") as string;
+  const replacementsJSON = formData.get("replacements") as string | null;
 
-  let items: { product_id: number; quantity: number; price?: number }[];
-  try {
-    items = JSON.parse(itemsJSON).map((item: SaleItemState) => {
-      // The price charged, when it was changed in the cart (e.g. a discount).
-      // Left out, the sale uses the product's sell price.
-      const price =
-        item.price === undefined || item.price === ""
-          ? undefined
-          : Number(item.price);
-      return {
-        product_id: parseInt(item.product_id, 10),
-        quantity: parseInt(item.quantity, 10),
-        ...(price !== undefined && { price }),
+  // Sent to create_new_sale as one list; "kind" tells the lines apart
+  type SaleLine =
+    | { product_id: number; quantity: number; price?: number }
+    | {
+        kind: "third_party";
+        description: string;
+        third_party_name: string;
+        cost: number;
+        price: number;
+        quantity: number;
+      }
+    | {
+        kind: "replacement";
+        product_name: string;
+        product_type: string;
+        product_category: string;
+        quantity: number;
+        value: number;
+        sell_price: number;
       };
-    });
-    if (items.length === 0)
-      return { success: false, message: "Cart is empty." };
-    if (
-      items.some(
-        (i) => i.price !== undefined && (!Number.isFinite(i.price) || i.price < 0)
-      )
-    )
-      return { success: false, message: "Enter a valid price for every item." };
+
+  const isAmount = (n: number) => Number.isFinite(n) && n >= 0;
+
+  let items: SaleLine[];
+  try {
+    const sold: SaleLine[] = JSON.parse(itemsJSON).map(
+      (item: SaleItemState): SaleLine => {
+        const quantity = parseInt(item.quantity, 10);
+
+        // Not from inventory: bought in from another seller for this sale
+        if (item.description !== undefined) {
+          return {
+            kind: "third_party",
+            description: item.description.trim(),
+            third_party_name: (item.third_party_name ?? "").trim(),
+            cost: Number(item.cost ?? 0),
+            price: Number(item.price ?? 0),
+            quantity,
+          };
+        }
+
+        // The price charged, when it was changed in the cart (e.g. a discount).
+        // Left out, the sale uses the product's sell price.
+        const price =
+          item.price === undefined || item.price === ""
+            ? undefined
+            : Number(item.price);
+        return {
+          product_id: parseInt(item.product_id, 10),
+          quantity,
+          ...(price !== undefined && { price }),
+        };
+      }
+    );
+    if (sold.length === 0) return { success: false, message: "Cart is empty." };
+
+    // Items the customer handed over as part payment
+    const replacements: SaleLine[] = (
+      JSON.parse(replacementsJSON || "[]") as ReplacementItem[]
+    ).map((r) => ({
+      kind: "replacement",
+      product_name: String(r.product_name ?? "").trim(),
+      product_type: String(r.product_type ?? "").trim(),
+      product_category: String(r.product_category ?? "").trim(),
+      quantity: Number(r.quantity),
+      value: Number(r.value),
+      sell_price: Number(r.sell_price),
+    }));
+
+    items = [...sold, ...replacements];
+
+    for (const line of items) {
+      if (!Number.isInteger(line.quantity) || line.quantity <= 0)
+        return { success: false, message: "Every item needs a quantity." };
+      if (!("kind" in line)) {
+        if (line.price !== undefined && !isAmount(line.price))
+          return {
+            success: false,
+            message: "Enter a valid price for every item.",
+          };
+      } else if (line.kind === "third_party") {
+        if (!line.description)
+          return {
+            success: false,
+            message: "Describe every third-party item.",
+          };
+        if (!isAmount(line.cost) || !isAmount(line.price))
+          return {
+            success: false,
+            message: "Enter a valid cost and price for every third-party item.",
+          };
+      } else {
+        if (!line.product_name)
+          return {
+            success: false,
+            message: "Every replacement item needs a name.",
+          };
+        if (!isAmount(line.value) || !isAmount(line.sell_price))
+          return {
+            success: false,
+            message: "Enter a valid value and price for every replacement item.",
+          };
+      }
+    }
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
   } catch (err) {
     return { success: false, message: "Invalid items data." };
@@ -66,6 +153,7 @@ export async function insertSale(
 
   revalidatePath("/sales");
   revalidatePath("/inventory");
+  revalidatePath("/dashboard");
   return { success: true, message: "Sale recorded successfully!" };
 }
 
@@ -148,10 +236,11 @@ export async function getPaginatedSales(
     .from("sales")
     .select(
       `
-      id, invoice_code, total_amount, payment_method, payment_status, sale_date,
+      id, invoice_code, total_amount, trade_in_total, payment_method, payment_status, sale_date,
       customer:customers ( name ),
+      trade_ins:sale_trade_ins ( product_name, quantity, unit_value, product_id ),
       items:sales_items (
-        quantity, price_at_sale,
+        quantity, price_at_sale, description, third_party_name,
         product:products ( id, product_name, product_type, product_category )
       )
     `,

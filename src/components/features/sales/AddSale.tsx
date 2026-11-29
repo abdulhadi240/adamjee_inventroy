@@ -11,7 +11,18 @@ import {
   useTransition,
 } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
+import {
+  ArrowLeftRight,
+  Minus,
+  Plus,
+  ShoppingCart,
+  Store,
+  Trash2,
+} from "lucide-react";
+import {
+  ReplacementItemModal,
+  ThirdPartyItemModal,
+} from "@/components/features/sales/SaleExtras";
 import { insertSale } from "@/lib/actions/sales";
 import { addProductStock } from "@/lib/actions/products";
 import { Button } from "@/components/ui/Button";
@@ -30,6 +41,7 @@ import {
   CustomerOption,
   SupplierOption,
   SaleItem,
+  ReplacementItem,
 } from "@/lib/types";
 import { PAYMENT_METHODS, PAYMENT_STATUSES } from "@/lib/constants";
 import DatePicker from "@/components/ui/DatePicker";
@@ -355,6 +367,10 @@ export default function AddSale({
   const formRef = useRef<HTMLFormElement>(null);
 
   const [items, setItems] = useState<SaleItem[]>([]);
+  // Items the customer hands over as part payment
+  const [replacements, setReplacements] = useState<ReplacementItem[]>([]);
+  const [showThirdParty, setShowThirdParty] = useState(false);
+  const [showReplacement, setShowReplacement] = useState(false);
   const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(
     null,
   );
@@ -370,8 +386,12 @@ export default function AddSale({
 
   const processedStateRef = useRef(initialState);
 
-  const stockOf = (productId: string) =>
-    products.find((p) => String(p.id) === productId)?.amount_stock ?? 0;
+  // A third-party item is bought in to order, so stock does not limit it
+  const maxQtyOf = (item: SaleItem) =>
+    item.third_party
+      ? 999
+      : (products.find((p) => String(p.id) === item.product_id)?.amount_stock ??
+        0);
 
   const customerOptions = (customers || []).map((c) => ({
     id: String(c.id),
@@ -409,6 +429,12 @@ export default function AddSale({
     0,
   );
   const totalUnits = items.reduce((acc, item) => acc + item.quantity, 0);
+  // Paid in goods rather than money
+  const replacementTotal = replacements.reduce(
+    (acc, r) => acc + r.quantity * r.value,
+    0,
+  );
+  const amountDue = totalAmount - replacementTotal;
   // What the cart would cost at each product's regular price
   const regularTotal = items.reduce(
     (acc, item) => acc + item.quantity * item.list_price,
@@ -425,6 +451,7 @@ export default function AddSale({
   const handleDiscard = useCallback(() => {
     formRef.current?.reset();
     setItems([]);
+    setReplacements([]);
     setPaymentStatus("Paid");
     setPaymentMethod("Cash");
     setSelectedCustomerId(null);
@@ -469,6 +496,7 @@ export default function AddSale({
       return [
         ...prev,
         {
+          key: String(tempProduct.id),
           product_id: String(tempProduct.id),
           product_name: tempProduct.product_name,
           quantity: qty,
@@ -480,18 +508,14 @@ export default function AddSale({
     resetItemForm();
   };
 
-  const updateQty = (productId: string, qty: number) =>
+  const updateQty = (key: string, qty: number) =>
     setItems((prev) =>
-      prev.map((i) =>
-        i.product_id === productId ? { ...i, quantity: qty } : i,
-      ),
+      prev.map((i) => (i.key === key ? { ...i, quantity: qty } : i)),
     );
 
-  const updatePrice = (productId: string, price: number) =>
+  const updatePrice = (key: string, price: number) =>
     setItems((prev) =>
-      prev.map((i) =>
-        i.product_id === productId ? { ...i, sell_price: price } : i,
-      ),
+      prev.map((i) => (i.key === key ? { ...i, sell_price: price } : i)),
     );
 
   /** Picks a product for the add row and starts from its regular price. */
@@ -507,16 +531,30 @@ export default function AddSale({
     setItemError(null);
   };
 
-  const removeItem = (productId: string) =>
-    setItems((prev) => prev.filter((i) => i.product_id !== productId));
+  const removeItem = (key: string) =>
+    setItems((prev) => prev.filter((i) => i.key !== key));
+
+  const removeReplacement = (key: string) =>
+    setReplacements((prev) => prev.filter((r) => r.key !== key));
 
   // The price is the one charged in this sale, which may differ from the
   // product's regular sell price (e.g. a discount).
-  const itemsPayload = items.map(({ product_id, quantity, sell_price }) => ({
-    product_id,
-    quantity: String(quantity),
-    price: String(sell_price),
-  }));
+  const itemsPayload = items.map((item) =>
+    item.third_party
+      ? {
+          product_id: "",
+          quantity: String(item.quantity),
+          price: String(item.sell_price),
+          description: item.product_name,
+          third_party_name: item.third_party.name,
+          cost: String(item.third_party.cost),
+        }
+      : {
+          product_id: item.product_id,
+          quantity: String(item.quantity),
+          price: String(item.sell_price),
+        },
+  );
 
   return (
     <>
@@ -540,11 +578,11 @@ export default function AddSale({
               type="submit"
               form="sale-form"
               variant="primary"
-              disabled={isPending || items.length === 0}
+              disabled={isPending || items.length === 0 || amountDue < 0}
             >
               {isPending
                 ? "Processing…"
-                : `Charge ${formatCurrency(totalAmount)}`}
+                : `Charge ${formatCurrency(Math.max(amountDue, 0))}`}
             </Button>
           </>
         }
@@ -559,6 +597,11 @@ export default function AddSale({
             type="hidden"
             name="items"
             value={JSON.stringify(itemsPayload)}
+          />
+          <input
+            type="hidden"
+            name="replacements"
+            value={JSON.stringify(replacements)}
           />
 
           {/* Sale details */}
@@ -732,6 +775,29 @@ export default function AddSale({
                 {itemError}
               </p>
             )}
+
+            {/* Not selling from inventory */}
+            <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-line pt-3.5">
+              <span className="mr-1 text-xs text-muted">Or add:</span>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setShowThirdParty(true)}
+              >
+                <Store className="size-3.5" />
+                Third-party item
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => setShowReplacement(true)}
+              >
+                <ArrowLeftRight className="size-3.5" />
+                Replacement from customer
+              </Button>
+            </div>
           </div>
 
           {/* Cart */}
@@ -760,7 +826,7 @@ export default function AddSale({
                   <AnimatePresence initial={false}>
                     {items.map((item) => (
                       <motion.li
-                        key={item.product_id}
+                        key={item.key}
                         layout="position"
                         initial={{ opacity: 0, y: -4 }}
                         animate={{ opacity: 1, y: 0 }}
@@ -771,30 +837,45 @@ export default function AddSale({
                           <p className="truncate text-sm font-medium text-ink">
                             {item.product_name}
                           </p>
-                          {item.sell_price !== item.list_price && (
+                          {item.third_party && (
                             <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
-                              <span className="line-through">
-                                {formatCurrency(item.list_price)}
+                              <span className="badge bg-amber-50 text-amber-700 ring-1 ring-amber-100">
+                                <Store className="size-3" />
+                                Third party
                               </span>
-                              <PriceChangeBadge
-                                listPrice={item.list_price}
-                                price={item.sell_price}
-                              />
+                              <span className="truncate">
+                                {item.third_party.name
+                                  ? `${item.third_party.name} · `
+                                  : ""}
+                                cost {formatCurrency(item.third_party.cost)}
+                              </span>
                             </p>
                           )}
+                          {!item.third_party &&
+                            item.sell_price !== item.list_price && (
+                              <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                                <span className="line-through">
+                                  {formatCurrency(item.list_price)}
+                                </span>
+                                <PriceChangeBadge
+                                  listPrice={item.list_price}
+                                  price={item.sell_price}
+                                />
+                              </p>
+                            )}
                         </div>
                         <PriceInput
                           size="sm"
                           label={`Price each for ${item.product_name}`}
                           value={item.sell_price}
-                          onChange={(p) => updatePrice(item.product_id, p)}
+                          onChange={(p) => updatePrice(item.key, p)}
                         />
                         <div className="flex justify-center">
                           <QtyStepper
                             size="sm"
                             value={item.quantity}
-                            max={stockOf(item.product_id)}
-                            onChange={(q) => updateQty(item.product_id, q)}
+                            max={maxQtyOf(item)}
+                            onChange={(q) => updateQty(item.key, q)}
                           />
                         </div>
                         <span className="text-sm font-semibold tabular-nums text-ink sm:text-right">
@@ -803,7 +884,7 @@ export default function AddSale({
                         <button
                           type="button"
                           aria-label={`Remove ${item.product_name}`}
-                          onClick={() => removeItem(item.product_id)}
+                          onClick={() => removeItem(item.key)}
                           className="grid size-8 cursor-pointer place-items-center justify-self-end rounded-full text-muted transition-colors hover:bg-rose-50 hover:text-rose-600"
                         >
                           <Trash2 className="size-3.5" />
@@ -829,6 +910,59 @@ export default function AddSale({
               </div>
             )}
           </div>
+
+          {/* Items received from the customer as part payment */}
+          {replacements.length > 0 && (
+            <div>
+              <div className="mb-2 flex items-center justify-between">
+                <p className="text-sm font-semibold text-ink">
+                  Replacement from customer
+                </p>
+                <span className="badge bg-emerald-50 text-emerald-700 ring-1 ring-emerald-100">
+                  − {formatCurrency(replacementTotal)}
+                </span>
+              </div>
+              <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-white">
+                {replacements.map((r) => (
+                  <li
+                    key={r.key}
+                    className="flex items-center gap-3 px-3.5 py-3"
+                  >
+                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-emerald-50 text-emerald-700">
+                      <ArrowLeftRight className="size-3.5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium text-ink">
+                        {r.product_name}
+                      </p>
+                      <p className="truncate text-xs text-muted">
+                        {[r.product_type, r.product_category]
+                          .filter(Boolean)
+                          .join(" · ")}
+                        {r.product_type || r.product_category ? " · " : ""}
+                        {r.quantity} × {formatCurrency(r.value)} · resale{" "}
+                        {formatCurrency(r.sell_price)}
+                      </p>
+                    </div>
+                    <span className="text-sm font-semibold tabular-nums text-emerald-700">
+                      − {formatCurrency(r.quantity * r.value)}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Remove ${r.product_name}`}
+                      onClick={() => removeReplacement(r.key)}
+                      className="grid size-8 cursor-pointer place-items-center rounded-full text-muted transition-colors hover:bg-rose-50 hover:text-rose-600"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-1.5 text-xs text-muted">
+                Added to your inventory when the sale is saved.
+              </p>
+            </div>
+          )}
 
           <div>
             <label htmlFor="notes" className="field-label">
@@ -870,22 +1004,61 @@ export default function AddSale({
                 </div>
               </div>
             )}
+            {replacementTotal > 0 && (
+              <div className="mb-1.5 flex flex-col gap-0.5 text-xs text-muted">
+                <div className="flex items-center justify-between">
+                  <span>Sale total</span>
+                  <span className="tabular-nums">
+                    {formatCurrency(totalAmount)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
+                  <span>Replacement received</span>
+                  <span className="font-medium tabular-nums text-emerald-700">
+                    − {formatCurrency(replacementTotal)}
+                  </span>
+                </div>
+              </div>
+            )}
             <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-ink">Total</span>
+              <span className="text-sm font-medium text-ink">
+                {replacementTotal > 0 ? "Customer pays" : "Total"}
+              </span>
               <motion.span
-                key={totalAmount}
+                key={amountDue}
                 initial={{ opacity: 0.5 }}
                 animate={{ opacity: 1 }}
-                className="text-xl font-semibold tabular-nums text-navy-800"
+                className={`text-xl font-semibold tabular-nums ${
+                  amountDue < 0 ? "text-rose-600" : "text-navy-800"
+                }`}
               >
-                {formatCurrency(totalAmount)}
+                {formatCurrency(Math.max(amountDue, 0))}
               </motion.span>
             </div>
+            {amountDue < 0 && (
+              <p
+                role="alert"
+                className="mt-1 text-xs font-medium text-rose-600"
+              >
+                The replacement is worth more than the sale. Lower its value or
+                add more to the cart.
+              </p>
+            )}
           </div>
         </form>
       </Modal>
 
       {/* Quick-add popups, outside the sale <form> so forms never nest */}
+      <ThirdPartyItemModal
+        isOpen={showThirdParty}
+        onClose={() => setShowThirdParty(false)}
+        onAdd={(item) => setItems((prev) => [...prev, item])}
+      />
+      <ReplacementItemModal
+        isOpen={showReplacement}
+        onClose={() => setShowReplacement(false)}
+        onAdd={(item) => setReplacements((prev) => [...prev, item])}
+      />
       <CustomerFormModal
         isOpen={customerQuick.isOpen}
         onClose={customerQuick.close}

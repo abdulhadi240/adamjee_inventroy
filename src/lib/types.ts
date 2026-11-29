@@ -344,10 +344,22 @@ export interface Sale {
   sale_date: string;
   /** A minimal customer object containing only the name, or null. */
   customer: { name: string } | null;
+  /** Value of the items the customer handed over as part payment. */
+  trade_in_total: number;
+  /** Items received from the customer in replacement. */
+  trade_ins: {
+    product_name: string;
+    quantity: number;
+    unit_value: number;
+    product_id: number | null;
+  }[];
   /** The list of products included in the sale. */
   items: {
     quantity: number;
     price_at_sale: number;
+    /** Third-party items: what was sold and who it was bought from. */
+    description: string | null;
+    third_party_name: string | null;
     product: {
       id: number;
       product_name: string;
@@ -361,8 +373,17 @@ export interface Sale {
  * Represents a single product item within a sales transaction.
  */
 export type SaleItem = {
-  /** The ID of the product being sold. */
+  /** Identifies the cart line: the product id, or a made-up key for a third-party item. */
+  key: string;
+  /** The ID of the product being sold; empty for a third-party item. */
   product_id: string;
+  /** Set when the item is not from inventory but bought in from another seller. */
+  third_party?: {
+    /** Who it was bought from. */
+    name: string;
+    /** What it cost, per unit. */
+    cost: number;
+  };
   /** The name of the product. */
   product_name: string;
   /** The number of units of the product sold. */
@@ -396,6 +417,26 @@ export type SaleItemState = {
   quantity: string;
   /** Unit price charged; omitted to use the product's sell price. */
   price?: string;
+  /** Third-party items only: what is being sold, who it came from, its unit cost. */
+  description?: string;
+  third_party_name?: string;
+  cost?: string;
+};
+
+/**
+ * An item the customer hands over as part payment ("replacement"). It becomes
+ * a new inventory product and its value is taken off what the customer pays.
+ */
+export type ReplacementItem = {
+  key: string;
+  product_name: string;
+  product_type: string;
+  product_category: string;
+  quantity: number;
+  /** Value given to the customer per unit; becomes the product's cost price. */
+  value: number;
+  /** What the shop plans to resell it for. */
+  sell_price: number;
 };
 
 // -----------------------------------------------------------------------------------------------------------------------------
