@@ -29,7 +29,7 @@ export default function CategoryPerformanceTable({
         <EmptyState
           icon={Tags}
           title="No category data"
-          description="Sales in this period will appear here."
+          description="Sales paid for in this period will appear here."
         />
       ) : (
         <div className="overflow-x-auto">

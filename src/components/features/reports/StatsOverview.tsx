@@ -17,7 +17,7 @@ export default function StatsOverview({ summary }: StatsOverviewProps) {
         value={Number(summary.totalRevenue)}
         format="currency"
         icon={Banknote}
-        hint={`${tx} ${tx === 1 ? "sale" : "sales"} in period`}
+        hint={`Received on ${tx} ${tx === 1 ? "sale" : "sales"} in period`}
       />
       <StatTile
         label="Cost of goods sold"
@@ -25,7 +25,7 @@ export default function StatsOverview({ summary }: StatsOverviewProps) {
         format="currency"
         icon={Coins}
         tone="red"
-        hint="Buy price of items sold"
+        hint="Buy price of what was paid for"
       />
       <StatTile
         label="Net profit"

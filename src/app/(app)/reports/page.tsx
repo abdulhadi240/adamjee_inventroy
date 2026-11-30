@@ -27,7 +27,7 @@ export default async function ReportsPage({
     <div>
       <PageHeader
         title="Financial reports"
-        description="Revenue, cost and profit across your sales."
+        description="Revenue, cost and profit, counted on the days payments were received."
         actions={<DateRangeFilter key={`${start}-${end}`} />}
       />
 

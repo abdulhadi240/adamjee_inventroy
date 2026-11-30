@@ -29,7 +29,7 @@ export default function ProfitChart({ data }: { data: ProfitChartData[] }) {
     <AnimatedCard>
       <CardHeader
         title="Revenue & profit trend"
-        subtitle="Daily totals for the selected period"
+        subtitle="Daily totals by payment date for the selected period"
         icon={ChartSpline}
         action={
           <div className="flex items-center gap-3 text-[11px] font-medium text-muted">
@@ -45,7 +45,7 @@ export default function ProfitChart({ data }: { data: ProfitChartData[] }) {
       {data.length === 0 ? (
         <EmptyState
           icon={LineChart}
-          title="No sales in this period"
+          title="No payments in this period"
           description="Pick a wider date range to see the trend."
         />
       ) : (
