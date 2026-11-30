@@ -507,6 +507,18 @@ export async function sellBundleComponent(
     return { success: false, message: error.message };
   }
 
+  // Record the money as received on the day of the sale, so it shows in that
+  // day's sales like any other payment
+  const { error: paymentError } = await supabase.rpc("set_sale_payments", {
+    p_sale_id: data,
+    p_payments: [],
+    p_pay_in_full: input.payment_status === "Paid",
+    p_payment_method: input.payment_method,
+  });
+  if (paymentError) {
+    console.error("Component sale payment error:", paymentError.message);
+  }
+
   revalidateBundlePaths(bundleId);
   revalidateSalesPaths();
   return {

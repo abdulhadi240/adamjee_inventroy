@@ -24,7 +24,7 @@ export default function SaleItemsModal({ sale, onClose }: SaleItemsModalProps) {
       description={
         sale
           ? `${sale.customer?.name ?? "Walk-in"} · ${formatDate(
-              sale.sale_date
+              sale.sale_date,
             )} · ${sale.payment_method}`
           : undefined
       }
@@ -104,6 +104,30 @@ export default function SaleItemsModal({ sale, onClose }: SaleItemsModalProps) {
                     </span>
                   </li>
                 ))}
+              </ul>
+            </div>
+          )}
+
+          {/* When the money came in */}
+          {(sale.payments?.length ?? 0) > 0 && (
+            <div>
+              <p className="mb-1.5 text-xs font-semibold text-ink">Payments</p>
+              <ul className="divide-y divide-line rounded-xl border border-line">
+                {[...sale.payments]
+                  .sort((a, b) => a.paid_on.localeCompare(b.paid_on))
+                  .map((payment) => (
+                    <li
+                      key={payment.id}
+                      className="flex items-center justify-between gap-3 px-3 py-2 text-sm"
+                    >
+                      <span className="text-muted">
+                        {formatDate(payment.paid_on)}
+                      </span>
+                      <span className="font-semibold tabular-nums text-ink">
+                        {formatCurrency(payment.amount)}
+                      </span>
+                    </li>
+                  ))}
               </ul>
             </div>
           )}

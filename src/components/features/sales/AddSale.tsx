@@ -46,6 +46,7 @@ import {
 } from "@/lib/types";
 import { PAYMENT_METHODS, PAYMENT_STATUSES } from "@/lib/constants";
 import DatePicker from "@/components/ui/DatePicker";
+import { PaymentBadge } from "@/components/features/sales/SaleRow";
 import BundleContentsToggle, {
   countParts,
   useBundleContentsLookup,
@@ -53,7 +54,17 @@ import BundleContentsToggle, {
 
 const initialState: FormState = { success: false, message: "" };
 
-const today = () => new Date().toISOString().split("T")[0];
+/** Today's date as YYYY-MM-DD on the shop's own clock, not UTC. */
+const today = () => {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+};
+
+/** One payment in the list shown while editing a sale. */
+type PaymentRow = { key: string; date: string; amount: number };
+
+let nextPaymentKey = 0;
 
 // Cart columns from the sm breakpoint up: item, price, qty, amount, remove
 const CART_COLS = "sm:grid-cols-[minmax(0,1fr)_7.5rem_6rem_6.5rem_2rem]";
@@ -387,6 +398,10 @@ export default function AddSale({
   const [paymentStatus, setPaymentStatus] = useState("Paid");
   // Money received now, when the customer pays only part of the amount
   const [amountReceived, setAmountReceived] = useState(0);
+  // While editing: every payment received so far, each with its own day
+  const [payments, setPayments] = useState<PaymentRow[]>([]);
+  // While editing: replacement items to take off the sale when it is saved
+  const [removedTradeIns, setRemovedTradeIns] = useState<number[]>([]);
 
   // Lines sold out of a bundle are managed from the bundle page; here they
   // are shown and counted, but not changed
@@ -467,19 +482,45 @@ export default function AddSale({
     items.reduce((acc, item) => acc + item.quantity * item.sell_price, 0);
   const totalUnits = items.reduce((acc, item) => acc + item.quantity, 0);
   // Paid in goods rather than money
-  // (fixed once the sale exists, so an edited sale keeps what it had)
+  // An existing sale keeps the replacement it had, minus any being removed
+  const keptTradeIns = (editSale?.trade_ins ?? []).filter(
+    (t) => !removedTradeIns.includes(t.id),
+  );
   const replacementTotal = isEdit
-    ? Number(editSale.trade_in_total ?? 0)
+    ? keptTradeIns.reduce(
+        (acc, t) => acc + t.quantity * Number(t.unit_value),
+        0,
+      )
     : replacements.reduce((acc, r) => acc + r.quantity * r.value, 0);
   const amountDue = totalAmount - replacementTotal;
+  const due = Math.max(amountDue, 0);
 
-  const isPartial = paymentStatus === "Partial";
-  const received = isPartial
-    ? Math.min(amountReceived, Math.max(amountDue, 0))
-    : paymentStatus === "Paid"
-      ? Math.max(amountDue, 0)
-      : 0;
-  const balance = Math.max(amountDue, 0) - received;
+  // A new sale takes one payment now; an existing one has a list of them
+  const isPartial = !isEdit && paymentStatus === "Partial";
+  const received = isEdit
+    ? payments.reduce((acc, p) => acc + p.amount, 0)
+    : isPartial
+      ? Math.min(amountReceived, due)
+      : paymentStatus === "Paid"
+        ? due
+        : 0;
+  const balance = due - received;
+  const overpaid = received > due;
+  const derivedStatus =
+    received >= due ? "Paid" : received > 0 ? "Partial" : "Debt";
+
+  const paymentsPayload = isEdit
+    ? payments
+        .filter((p) => p.amount > 0)
+        .map((p) => ({ amount: p.amount, paid_on: p.date }))
+    : isPartial && amountReceived > 0
+      ? [{ amount: Math.min(amountReceived, due), paid_on: saleDate }]
+      : [];
+
+  const updatePayment = (key: string, patch: Partial<PaymentRow>) =>
+    setPayments((prev) =>
+      prev.map((p) => (p.key === key ? { ...p, ...patch } : p)),
+    );
   const hasLines = items.length > 0 || lockedItems.length > 0;
   // What the cart would cost at each product's regular price
   const regularTotal = items.reduce(
@@ -500,6 +541,8 @@ export default function AddSale({
     setReplacements([]);
     setPaymentStatus("Paid");
     setAmountReceived(0);
+    setPayments([]);
+    setRemovedTradeIns([]);
     setPaymentMethod("Cash");
     setSelectedCustomerId(null);
     setSaleDate(today());
@@ -562,6 +605,16 @@ export default function AddSale({
     setPaymentMethod(editSale.payment_method || "Cash");
     setPaymentStatus(editSale.payment_status || "Paid");
     setAmountReceived(Number(editSale.amount_paid ?? 0));
+    setPayments(
+      [...(editSale.payments ?? [])]
+        .sort((a, b) => a.paid_on.localeCompare(b.paid_on) || a.id - b.id)
+        .map((p) => ({
+          key: `pay-${++nextPaymentKey}`,
+          date: p.paid_on,
+          amount: Number(p.amount),
+        })),
+    );
+    setRemovedTradeIns([]);
     setTempProductId(null);
     setTempQty(1);
     setItemError(null);
@@ -690,7 +743,7 @@ export default function AddSale({
               type="submit"
               form="sale-form"
               variant="primary"
-              disabled={isPending || !hasLines || amountDue < 0}
+              disabled={isPending || !hasLines || amountDue < 0 || overpaid}
             >
               {isPending
                 ? "Processing…"
@@ -722,8 +775,18 @@ export default function AddSale({
           {isEdit && <input type="hidden" name="sale_id" value={editSale.id} />}
           <input
             type="hidden"
-            name="amount_paid"
-            value={isPartial ? String(amountReceived) : ""}
+            name="payments"
+            value={JSON.stringify(paymentsPayload)}
+          />
+          <input
+            type="hidden"
+            name="pay_in_full"
+            value={!isEdit && paymentStatus === "Paid" ? "1" : "0"}
+          />
+          <input
+            type="hidden"
+            name="remove_trade_ins"
+            value={JSON.stringify(removedTradeIns)}
           />
 
           {/* Sale details */}
@@ -753,14 +816,131 @@ export default function AddSale({
               value={paymentMethod}
               onChange={setPaymentMethod}
             />
-            <Segmented
-              name="payment_status"
-              label="Payment status"
-              options={PAYMENT_STATUSES}
-              value={paymentStatus}
-              onChange={setPaymentStatus}
-            />
+            {isEdit ? (
+              <div>
+                <p className="field-label">Payment status</p>
+                <div className="flex h-10.5 items-center gap-2">
+                  <PaymentBadge status={derivedStatus} />
+                  <span className="text-xs text-muted">
+                    Follows the payments below
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <Segmented
+                name="payment_status"
+                label="Payment status"
+                options={PAYMENT_STATUSES}
+                value={paymentStatus}
+                onChange={setPaymentStatus}
+              />
+            )}
           </div>
+
+          {/* Every payment received for an existing sale */}
+          {isEdit && (
+            <div className="rounded-2xl border border-line bg-canvas/60 p-4">
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <p className="text-sm font-semibold text-ink">Payments</p>
+                <span className="text-xs tabular-nums text-muted">
+                  Received {formatCurrency(received)} of {formatCurrency(due)}
+                </span>
+              </div>
+
+              {payments.length > 0 ? (
+                <ul className="flex flex-col gap-2">
+                  {payments.map((payment, index) => (
+                    <li
+                      key={payment.key}
+                      className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2"
+                    >
+                      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-canvas text-[11px] font-bold tabular-nums text-muted">
+                        {index + 1}
+                      </span>
+                      <div className="min-w-36 flex-1">
+                        <DatePicker
+                          variant="compact"
+                          aria-label={`Date of payment ${index + 1}`}
+                          value={payment.date}
+                          onChange={(date) =>
+                            updatePayment(payment.key, { date })
+                          }
+                        />
+                      </div>
+                      <PriceInput
+                        size="sm"
+                        label={`Amount of payment ${index + 1}`}
+                        value={payment.amount}
+                        onChange={(amount) =>
+                          updatePayment(payment.key, { amount })
+                        }
+                        className="w-32"
+                      />
+                      <button
+                        type="button"
+                        aria-label={`Remove payment ${index + 1}`}
+                        onClick={() =>
+                          setPayments((prev) =>
+                            prev.filter((p) => p.key !== payment.key),
+                          )
+                        }
+                        className="grid size-8 cursor-pointer place-items-center rounded-full text-muted transition-colors hover:bg-rose-50 hover:text-rose-600"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="rounded-xl border border-dashed border-line bg-white px-3 py-3 text-xs text-muted">
+                  Nothing has been received for this sale yet.
+                </p>
+              )}
+
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={balance <= 0}
+                  title={balance <= 0 ? "Nothing is owed" : undefined}
+                  onClick={() =>
+                    setPayments((prev) => [
+                      ...prev,
+                      {
+                        key: `pay-${++nextPaymentKey}`,
+                        date: today(),
+                        amount: Math.max(balance, 0),
+                      },
+                    ])
+                  }
+                >
+                  <Plus className="size-3.5" />
+                  Add payment
+                </Button>
+                <p
+                  className={`text-sm font-semibold tabular-nums ${
+                    overpaid
+                      ? "text-rose-600"
+                      : balance > 0
+                        ? "text-amber-700"
+                        : "text-emerald-700"
+                  }`}
+                >
+                  {overpaid
+                    ? `${formatCurrency(received - due)} too much`
+                    : balance > 0
+                      ? `${formatCurrency(balance)} still owed`
+                      : "Paid in full"}
+                </p>
+              </div>
+              <p className="mt-2 text-xs text-muted">
+                {overpaid
+                  ? "The payments add up to more than the sale. Lower or remove one before saving."
+                  : "Each payment counts toward the sales of the day it was received. A new payment starts at today with the amount still owed; change either."}
+              </p>
+            </div>
+          )}
 
           {isPartial && (
             <div className="flex flex-wrap items-end gap-x-6 gap-y-3 rounded-2xl border border-line bg-canvas/60 p-4">
@@ -1066,55 +1246,98 @@ export default function AddSale({
           </div>
 
           {/* Parts of the sale that are not changed from this form */}
-          {isEdit && (lockedItems.length > 0 || replacementTotal > 0) && (
-            <div>
-              <p className="mb-2 text-sm font-semibold text-ink">
-                Also on this sale
-              </p>
-              <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-canvas/60">
-                {lockedItems.map((item, index) => (
-                  <li
-                    key={`locked-${index}`}
-                    className="flex items-center justify-between gap-3 px-3.5 py-2.5"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-ink">
-                        {item.product?.product_name ?? "Bundle part"}
-                      </p>
-                      <p className="text-xs text-muted">
-                        {item.quantity} × {formatCurrency(item.price_at_sale)} ·
-                        sold out of a bundle; change it from the bundle page
-                      </p>
-                    </div>
-                    <span className="text-sm font-semibold tabular-nums text-ink">
-                      {formatCurrency(
-                        item.quantity * Number(item.price_at_sale),
-                      )}
-                    </span>
-                  </li>
-                ))}
-                {(editSale.trade_ins ?? []).map((t, index) => (
-                  <li
-                    key={`trade-in-${index}`}
-                    className="flex items-center justify-between gap-3 px-3.5 py-2.5"
-                  >
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-ink">
-                        {t.product_name}
-                      </p>
-                      <p className="text-xs text-muted">
-                        {t.quantity} × {formatCurrency(t.unit_value)} ·
-                        replacement received; already in your inventory
-                      </p>
-                    </div>
-                    <span className="text-sm font-semibold tabular-nums text-emerald-700">
-                      − {formatCurrency(t.quantity * Number(t.unit_value))}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          {isEdit &&
+            (lockedItems.length > 0 ||
+              (editSale.trade_ins ?? []).length > 0) && (
+              <div>
+                <p className="mb-2 text-sm font-semibold text-ink">
+                  Also on this sale
+                </p>
+                <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-canvas/60">
+                  {lockedItems.map((item, index) => (
+                    <li
+                      key={`locked-${index}`}
+                      className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-ink">
+                          {item.product?.product_name ?? "Bundle part"}
+                        </p>
+                        <p className="text-xs text-muted">
+                          {item.quantity} × {formatCurrency(item.price_at_sale)}{" "}
+                          · sold out of a bundle; change it from the bundle page
+                        </p>
+                      </div>
+                      <span className="text-sm font-semibold tabular-nums text-ink">
+                        {formatCurrency(
+                          item.quantity * Number(item.price_at_sale),
+                        )}
+                      </span>
+                    </li>
+                  ))}
+                  {(editSale.trade_ins ?? []).map((t) => {
+                    const removed = removedTradeIns.includes(t.id);
+                    return (
+                      <li
+                        key={`trade-in-${t.id}`}
+                        className="flex items-center justify-between gap-3 px-3.5 py-2.5"
+                      >
+                        <div className="min-w-0">
+                          <p
+                            className={`truncate text-sm font-medium ${
+                              removed ? "text-muted line-through" : "text-ink"
+                            }`}
+                          >
+                            {t.product_name}
+                          </p>
+                          <p className="text-xs text-muted">
+                            {removed
+                              ? "Replacement will be removed, and taken out of your inventory, when you save"
+                              : `${t.quantity} × ${formatCurrency(
+                                  t.unit_value,
+                                )} · replacement received from the customer`}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          {!removed && (
+                            <span className="text-sm font-semibold tabular-nums text-emerald-700">
+                              −{" "}
+                              {formatCurrency(
+                                t.quantity * Number(t.unit_value),
+                              )}
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRemovedTradeIns((prev) =>
+                                removed
+                                  ? prev.filter((id) => id !== t.id)
+                                  : [...prev, t.id],
+                              )
+                            }
+                            className={`inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors ${
+                              removed
+                                ? "bg-white text-navy-700 ring-1 ring-line hover:bg-navy-50"
+                                : "text-muted hover:bg-rose-50 hover:text-rose-600"
+                            }`}
+                          >
+                            {removed ? (
+                              "Undo"
+                            ) : (
+                              <>
+                                <Trash2 className="size-3.5" />
+                                Remove
+                              </>
+                            )}
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
 
           {/* Items received from the customer as part payment */}
           {replacements.length > 0 && (
@@ -1243,10 +1466,10 @@ export default function AddSale({
                 {formatCurrency(Math.max(amountDue, 0))}
               </motion.span>
             </div>
-            {amountDue > 0 && paymentStatus !== "Paid" && (
+            {amountDue > 0 && balance > 0 && (
               <div className="mt-1 flex flex-col gap-0.5 text-xs">
                 <div className="flex items-center justify-between text-muted">
-                  <span>Received now</span>
+                  <span>{isEdit ? "Received so far" : "Received now"}</span>
                   <span className="tabular-nums">
                     {formatCurrency(received)}
                   </span>
@@ -1265,7 +1488,7 @@ export default function AddSale({
                 className="mt-1 text-xs font-medium text-rose-600"
               >
                 {isEdit
-                  ? "The total can't be less than the replacement already received on this sale."
+                  ? "The total can't be less than the replacement received on this sale. Add to the cart, or remove the replacement."
                   : "The replacement is worth more than the sale. Lower its value or add more to the cart."}
               </p>
             )}

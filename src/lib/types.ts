@@ -354,8 +354,16 @@ export interface Sale {
   amount_paid: number | null;
   /** Value of the items the customer handed over as part payment. */
   trade_in_total: number;
+  /** Each payment received for this sale, with the day it came in. */
+  payments: {
+    id: number;
+    amount: number;
+    /** YYYY-MM-DD */
+    paid_on: string;
+  }[];
   /** Items received from the customer in replacement. */
   trade_ins: {
+    id: number;
     product_name: string;
     quantity: number;
     unit_value: number;

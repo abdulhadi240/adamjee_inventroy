@@ -35,7 +35,7 @@ export default function OverallSales({ stats }: { stats: SalesStatsData }) {
         format="currency"
         icon={CalendarClock}
         tone="amber"
-        hint="Revenue since midnight"
+        hint="Payments received today"
       />
     </Stagger>
   );
