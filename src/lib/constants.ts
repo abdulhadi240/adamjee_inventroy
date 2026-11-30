@@ -8,6 +8,7 @@ import {
   OrdersIcon,
   SalesIcon,
   CustomersIcon,
+  ExpensesIcon,
   SettingsIcon,
 } from "@/components/icons";
 import type { LucideIcon } from "lucide-react";
@@ -50,6 +51,10 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/customers", label: "Customers", icon: CustomersIcon },
     ],
   },
+  {
+    title: "Money",
+    links: [{ href: "/expenses", label: "Expenses", icon: ExpensesIcon }],
+  },
 ];
 
 export const MAIN_NAV_LINKS: NavLink[] = NAV_SECTIONS.flatMap((s) => s.links);
@@ -69,6 +74,19 @@ export const PAYMENT_STATUSES = [
   // Part of the amount received; the rest is still owed
   { label: "Partial", value: "Partial" },
   { label: "Debt", value: "Debt" },
+];
+
+// Offered when adding an expense; any other name can be typed in as well
+export const DEFAULT_EXPENSE_CATEGORIES = [
+  "Rent",
+  "Salaries",
+  "Electricity",
+  "Internet & phone",
+  "Transport",
+  "Repairs & maintenance",
+  "Food & tea",
+  "Marketing",
+  "Other",
 ];
 
 export const ORDER_STATUSES = [

@@ -389,6 +389,16 @@ export interface Sale {
   }[];
 }
 
+/** One payment received, together with the sale it was for. */
+export type SalePayment = {
+  id: number;
+  amount: number;
+  /** YYYY-MM-DD */
+  paid_on: string;
+  payment_method: string | null;
+  sale: Sale;
+};
+
 /**
  * Represents a single product item within a sales transaction.
  */
@@ -511,7 +521,30 @@ export interface FinancialSummary {
    * @remarks Optional because not all summary cards require this metric.
    */
   totalTransactions?: number;
+  /** Running costs (rent, salaries, ...) paid in the period. */
+  totalExpenses?: number;
+  /** What is left after expenses: grossProfit minus totalExpenses. */
+  netProfit?: number;
 }
+
+/** A running cost of the shop that is not a stock purchase. */
+export type Expense = {
+  id: number;
+  /** YYYY-MM-DD */
+  expense_date: string;
+  category: string;
+  description: string | null;
+  amount: number;
+  payment_method: string | null;
+};
+
+/** Totals shown above the expenses list. */
+export type ExpenseStats = {
+  today: number;
+  thisMonth: number;
+  allTime: number;
+  count: number;
+};
 
 /**
  * Represents a single data point for financial visualization charts (Line/Bar).

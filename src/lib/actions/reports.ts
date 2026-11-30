@@ -26,5 +26,30 @@ export async function getReportData(
     return null;
   }
 
-  return data as ReportData;
+  const report = data as ReportData;
+
+  // Running costs paid in the same period come off the gross profit
+  const { data: expenses, error: expensesError } = await supabase
+    .from("expenses")
+    .select("amount")
+    .gte("expense_date", startDate.slice(0, 10))
+    .lte("expense_date", endDate.slice(0, 10));
+
+  if (expensesError) {
+    console.error("Error fetching expenses for report:", expensesError.message);
+  }
+
+  const totalExpenses = (expenses ?? []).reduce(
+    (sum, row) => sum + Number(row.amount),
+    0
+  );
+
+  return {
+    ...report,
+    summary: {
+      ...report.summary,
+      totalExpenses,
+      netProfit: Number(report.summary.grossProfit) - totalExpenses,
+    },
+  };
 }

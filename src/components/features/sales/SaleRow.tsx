@@ -53,6 +53,14 @@ export default function SaleRow({
 
   const status = sale.payment_status || "Paid";
   const owed = amountOwed(sale);
+  // Shown one by one when the sale was not simply paid in a single go
+  const allPayments = [...(sale.payments ?? [])].sort(
+    (a, b) => a.paid_on.localeCompare(b.paid_on) || a.id - b.id,
+  );
+  const instalments =
+    allPayments.length > 1 || (allPayments.length === 1 && owed > 0)
+      ? allPayments
+      : [];
 
   const handleDelete = async () => {
     const ok = await confirmDialog(
@@ -114,11 +122,24 @@ export default function SaleRow({
             Replacement − {formatCurrency(sale.trade_in_total)}
           </p>
         )}
-        {(Number(sale.trade_in_total) > 0 || owed > 0) && (
-          <p className="whitespace-nowrap text-[11px] text-muted">
-            Received {formatCurrency(amountReceived(sale))}
+        {(Number(sale.trade_in_total) > 0 || owed > 0) &&
+          instalments.length === 0 && (
+            <p className="whitespace-nowrap text-[11px] text-muted">
+              Received {formatCurrency(amountReceived(sale))}
+            </p>
+          )}
+        {/* Each payment on its own line when the money came in instalments */}
+        {instalments.map((payment) => (
+          <p
+            key={payment.id}
+            className="whitespace-nowrap text-[11px] text-muted"
+          >
+            {formatDate(payment.paid_on)} ·{" "}
+            <span className="font-medium text-ink">
+              {formatCurrency(payment.amount)}
+            </span>
           </p>
-        )}
+        ))}
         {owed > 0 && (
           <p className="whitespace-nowrap text-[11px] font-semibold text-amber-700">
             Owed {formatCurrency(owed)}

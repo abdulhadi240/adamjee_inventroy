@@ -27,4 +27,5 @@ export {
   Check as SaveIcon,
   ShoppingCart as SalesIcon,
   Users as CustomersIcon,
+  Wallet as ExpensesIcon,
 } from "lucide-react";

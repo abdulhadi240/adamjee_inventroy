@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { CalendarDays, CreditCard, ListFilter, Tag, User } from "lucide-react";
 import AddSale from "./AddSale";
 import SaleTable from "./SaleTable";
+import PaymentTable from "./PaymentTable";
 import OverallSales from "./OverallSales";
 import FilterDropdown, { DropdownOption } from "@/components/ui/FilterDropdown";
 import { usePagination } from "@/lib/hooks/use-pagination";
@@ -72,7 +73,14 @@ export default function SaleClientWrapper({
   const [customerFilter, setCustomerFilter] = useState<string | null>(null);
   const [typeFilter, setTypeFilter] = useState<string | null>(null);
   const [dateFilter, setDateFilter] = useState<string | null>(null);
+  // "invoices": one row per sale. "payments": one row per payment received.
+  const [view, setView] = useState<"invoices" | "payments">("invoices");
   const { resetPage } = usePagination();
+
+  const changeView = (next: "invoices" | "payments") => {
+    setView(next);
+    resetPage();
+  };
 
   const customerOptions = useMemo<DropdownOption[]>(
     () => [
@@ -128,22 +136,56 @@ export default function SaleClientWrapper({
 
       <AnimatedCard flush className="overflow-hidden">
         <div className="flex flex-col gap-3 p-5 pb-4 sm:flex-row sm:items-center sm:justify-between">
-          <CardHeader
-            title="Transactions"
-            subtitle="Edit or delete any invoice; deleting puts its stock back"
-            className="mb-0"
-          />
-          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-            <FilterDropdown
-              label={
-                statusOptions.find((o) => o.value === statusFilter)?.label ??
-                "Status"
+          <div className="flex flex-col gap-2.5">
+            <CardHeader
+              title="Transactions"
+              subtitle={
+                view === "payments"
+                  ? "Each payment on the day it was received"
+                  : "Edit or delete any invoice; deleting puts its stock back"
               }
-              icon={<ListFilter />}
-              options={statusOptions}
-              selected={statusFilter}
-              onSelectFilter={changeFilter(setStatusFilter)}
+              className="mb-0"
             />
+            <div
+              role="group"
+              aria-label="Show"
+              className="inline-flex w-fit gap-1 rounded-full border border-line bg-canvas/70 p-1"
+            >
+              {(
+                [
+                  { value: "invoices", label: "Invoices" },
+                  { value: "payments", label: "Payments" },
+                ] as const
+              ).map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={view === option.value}
+                  onClick={() => changeView(option.value)}
+                  className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                    view === option.value
+                      ? "bg-navy-700 text-white"
+                      : "text-muted hover:text-ink"
+                  }`}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+            {view === "invoices" && (
+              <FilterDropdown
+                label={
+                  statusOptions.find((o) => o.value === statusFilter)?.label ??
+                  "Status"
+                }
+                icon={<ListFilter />}
+                options={statusOptions}
+                selected={statusFilter}
+                onSelectFilter={changeFilter(setStatusFilter)}
+              />
+            )}
             <FilterDropdown
               label={
                 methodOptions.find((o) => o.value === methodFilter)?.label ??
@@ -166,16 +208,18 @@ export default function SaleClientWrapper({
               searchable
               searchPlaceholder="Search customers…"
             />
-            <FilterDropdown
-              label={
-                typeOptions.find((o) => o.value === typeFilter)?.label ??
-                "All sales"
-              }
-              icon={<Tag />}
-              options={typeOptions}
-              selected={typeFilter}
-              onSelectFilter={changeFilter(setTypeFilter)}
-            />
+            {view === "invoices" && (
+              <FilterDropdown
+                label={
+                  typeOptions.find((o) => o.value === typeFilter)?.label ??
+                  "All sales"
+                }
+                icon={<Tag />}
+                options={typeOptions}
+                selected={typeFilter}
+                onSelectFilter={changeFilter(setTypeFilter)}
+              />
+            )}
             <FilterDropdown
               label={
                 dateOptions.find((o) => o.value === dateFilter)?.label ??
@@ -197,16 +241,26 @@ export default function SaleClientWrapper({
             )}
           </div>
         </div>
-        <SaleTable
-          refreshKey={refreshKey}
-          statusFilter={statusFilter}
-          methodFilter={methodFilter}
-          customerFilter={customerFilter}
-          typeFilter={typeFilter}
-          dateFilter={dateFilter}
-          onOrderChange={triggerRefresh}
-          onEdit={setEditingSale}
-        />
+        {view === "payments" ? (
+          <PaymentTable
+            refreshKey={refreshKey}
+            methodFilter={methodFilter}
+            customerFilter={customerFilter}
+            dateFilter={dateFilter}
+            onEdit={setEditingSale}
+          />
+        ) : (
+          <SaleTable
+            refreshKey={refreshKey}
+            statusFilter={statusFilter}
+            methodFilter={methodFilter}
+            customerFilter={customerFilter}
+            typeFilter={typeFilter}
+            dateFilter={dateFilter}
+            onOrderChange={triggerRefresh}
+            onEdit={setEditingSale}
+          />
+        )}
       </AnimatedCard>
     </div>
   );

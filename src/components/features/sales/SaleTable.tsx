@@ -10,21 +10,7 @@ import { usePagination } from "@/lib/hooks/use-pagination";
 import SaleRow from "@/components/features/sales/SaleRow";
 import SaleItemsModal from "@/components/features/sales/SaleItemsModal";
 import { Sale } from "@/lib/types";
-
-/**
- * Start of the chosen date range as an ISO timestamp. Worked out in the
- * browser so "today" means the shop's own day, not the server's.
- */
-function dateRangeStart(preset: string | null): string | null {
-  if (!preset) return null;
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  if (preset === "last_7_days") start.setDate(start.getDate() - 6);
-  else if (preset === "last_30_days") start.setDate(start.getDate() - 29);
-  else if (preset === "this_month") start.setDate(1);
-  else if (preset !== "today") return null;
-  return start.toISOString();
-}
+import { dateRangeStart } from "@/lib/utils/sales";
 
 interface SaleTableProps {
   refreshKey?: number;
@@ -70,7 +56,7 @@ export default function SaleTable({
           searchQuery,
           customerFilter,
           typeFilter,
-          dateRangeStart(dateFilter)
+          dateRangeStart(dateFilter)?.toISOString() ?? null
         );
         if (stale) return;
         setSales(res.data as unknown as Sale[]);

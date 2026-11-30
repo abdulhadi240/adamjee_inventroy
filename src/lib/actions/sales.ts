@@ -271,6 +271,74 @@ export async function deleteSale(saleId: number): Promise<FormState> {
   return { success: true, message: "Sale deleted and stock restored." };
 }
 
+// Everything the sales screens need about one sale: enough to list it, show
+// its invoice and open it for editing.
+const SALE_FIELDS = `
+      id, invoice_code, total_amount, trade_in_total, amount_paid, payment_method, payment_status, sale_date,
+      customer_id, notes,
+      customer:customers ( name ),
+      trade_ins:sale_trade_ins ( id, product_name, quantity, unit_value, product_id ),
+      payments:sale_payments ( id, amount, paid_on ),
+      items:sales_items (
+        quantity, price_at_sale, cost_at_sale, description, third_party_name,
+        product_id, bundle_component_id,
+        product:products ( id, product_name, product_type, product_category )
+      )`;
+
+/**
+ * Payments received, newest first: one row per payment rather than per
+ * invoice, so money that came in today shows under today whenever the sale
+ * itself was made.
+ */
+export async function getPaginatedPayments(
+  page: number,
+  pageSize: number,
+  searchQuery?: string,
+  /** A customer id, or "walk_in" for sales with no customer. */
+  customerFilter?: string | null,
+  methodFilter?: string | null,
+  /** Only payments received on or after this day (YYYY-MM-DD). */
+  fromDay?: string | null,
+) {
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
+  const supabase = await createClientServer();
+
+  let query = supabase
+    .from("sale_payments")
+    .select(
+      `
+      id, amount, paid_on, payment_method,
+      sale:sales!inner (${SALE_FIELDS}
+      )
+    `,
+      { count: "exact" },
+    )
+    .order("paid_on", { ascending: false })
+    .order("id", { ascending: false })
+    .range(from, to);
+
+  if (fromDay) {
+    query = query.gte("paid_on", fromDay);
+  }
+  if (methodFilter) {
+    query = query.eq("payment_method", methodFilter);
+  }
+  if (searchQuery) {
+    query = query.ilike("sale.invoice_code", `%${searchQuery}%`);
+  }
+  if (customerFilter === "walk_in") {
+    query = query.is("sale.customer_id", null);
+  } else if (customerFilter) {
+    query = query.eq("sale.customer_id", customerFilter);
+  }
+
+  const { data, error, count } = await query;
+  if (error) throw error;
+
+  return { data, total: count ?? 0 };
+}
+
 export async function getPaginatedSales(
   page: number,
   pageSize: number,
@@ -296,16 +364,7 @@ export async function getPaginatedSales(
     .from("sales")
     .select(
       `
-      id, invoice_code, total_amount, trade_in_total, amount_paid, payment_method, payment_status, sale_date,
-      customer_id, notes,
-      customer:customers ( name ),
-      trade_ins:sale_trade_ins ( id, product_name, quantity, unit_value, product_id ),
-      payments:sale_payments ( id, amount, paid_on ),
-      items:sales_items (
-        quantity, price_at_sale, cost_at_sale, description, third_party_name,
-        product_id, bundle_component_id,
-        product:products ( id, product_name, product_type, product_category )
-      )${thirdPartyOnly ? ", third_party_lines:sales_items!inner ( id )" : ""}
+      ${SALE_FIELDS}${thirdPartyOnly ? ", third_party_lines:sales_items!inner ( id )" : ""}
     `,
       { count: "exact" },
     )

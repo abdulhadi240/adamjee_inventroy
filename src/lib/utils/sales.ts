@@ -26,3 +26,25 @@ export function amountReceived(sale: Payment): number {
 export function amountOwed(sale: Payment): number {
   return amountDue(sale) - amountReceived(sale);
 }
+
+/**
+ * First day of a date-filter preset ("today", "last_7_days", ...), as a Date
+ * at local midnight. Worked out in the browser so "today" means the shop's
+ * own day, not the server's. Null for no filter.
+ */
+export function dateRangeStart(preset: string | null): Date | null {
+  if (!preset) return null;
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  if (preset === "last_7_days") start.setDate(start.getDate() - 6);
+  else if (preset === "last_30_days") start.setDate(start.getDate() - 29);
+  else if (preset === "this_month") start.setDate(1);
+  else if (preset !== "today") return null;
+  return start;
+}
+
+/** A local date as YYYY-MM-DD. */
+export function toDayString(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
