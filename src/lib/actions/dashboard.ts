@@ -19,6 +19,7 @@ export async function getDashboardStats(period: string = "monthly") {
     { count: supplierCount },
     { data: salesItems },
     { data: chartData, error: chartError },
+    { data: expenseRows, error: expensesError },
   ] = await Promise.all([
     supabase
       .rpc("get_dashboard_card_stats", { p_user_id: user.id })
@@ -48,6 +49,7 @@ export async function getDashboardStats(period: string = "monthly") {
       p_user_id: user.id,
       p_period: period,
     }),
+    supabase.from("expenses").select("amount, expense_date"),
   ]);
 
   if (salesError) {
@@ -55,6 +57,24 @@ export async function getDashboardStats(period: string = "monthly") {
   }
   if (chartError) {
     console.error("Error fetching chart data:", chartError.message);
+  }
+
+  if (expensesError) {
+    console.error("Error fetching expenses:", expensesError.message);
+  }
+
+  // "Today" and "this month" on the shop's own calendar, not the server's
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Karachi",
+  }).format(new Date());
+  const monthStart = `${today.slice(0, 7)}-01`;
+
+  const expenses = { allTime: 0, thisMonth: 0, today: 0 };
+  for (const row of expenseRows ?? []) {
+    const amount = Number(row.amount);
+    expenses.allTime += amount;
+    if (row.expense_date >= monthStart) expenses.thisMonth += amount;
+    if (row.expense_date === today) expenses.today += amount;
   }
 
   const totalRevenue = salesStats?.total_revenue || 0;
@@ -135,5 +155,6 @@ export async function getDashboardStats(period: string = "monthly") {
     bestSelling,
     lowStock,
     charts: (chartData as ChartData[]) || [],
+    expenses,
   };
 }

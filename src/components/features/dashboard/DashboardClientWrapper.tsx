@@ -3,7 +3,14 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { createBrowserClient } from "@supabase/ssr";
-import { Coins, PackageMinus, ShoppingBag, TrendingUp } from "lucide-react";
+import {
+  Coins,
+  PackageMinus,
+  PiggyBank,
+  ShoppingBag,
+  TrendingUp,
+  Wallet,
+} from "lucide-react";
 
 import DashboardHero from "@/components/features/dashboard/DashboardHero";
 import BestSellingTable from "@/components/features/dashboard/BestSellingTable";
@@ -29,7 +36,13 @@ export default function DashboardClientWrapper({
     );
 
     const channel = supabase.channel("dashboard-realtime");
-    for (const table of ["sales", "sales_items", "orders", "products"]) {
+    for (const table of [
+      "sales",
+      "sales_items",
+      "orders",
+      "products",
+      "expenses",
+    ]) {
       channel.on(
         "postgres_changes",
         { event: "*", schema: "public", table },
@@ -45,6 +58,12 @@ export default function DashboardClientWrapper({
 
   const margin =
     data.sales.revenue > 0 ? (data.sales.profit / data.sales.revenue) * 100 : 0;
+  const netProfit = data.sales.profit - data.expenses.allTime;
+  const compact = (value: number) =>
+    new Intl.NumberFormat("en-PK", {
+      notation: "compact",
+      maximumFractionDigits: 1,
+    }).format(value);
 
   return (
     <div className="flex flex-col gap-4">
@@ -53,7 +72,7 @@ export default function DashboardClientWrapper({
         lowStockCount={data.lowStock.length}
       />
 
-      <Stagger className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <Stagger className="grid grid-cols-2 gap-3 lg:grid-cols-3">
         <StatTile
           featured
           label="Revenue"
@@ -71,14 +90,29 @@ export default function DashboardClientWrapper({
           hint={`${margin.toFixed(1)}% margin`}
         />
         <StatTile
+          label="Expenses"
+          value={data.expenses.allTime}
+          format="currency"
+          icon={Wallet}
+          tone="red"
+          hint={`Rs ${compact(data.expenses.thisMonth)} this month · Rs ${compact(
+            data.expenses.today
+          )} today`}
+        />
+        <StatTile
+          label="Net profit"
+          value={netProfit}
+          format="currency"
+          icon={PiggyBank}
+          tone={netProfit < 0 ? "red" : "green"}
+          hint="Gross profit minus expenses"
+        />
+        <StatTile
           label="Units sold"
           value={data.sales.quantitySold}
           icon={ShoppingBag}
           tone="glow"
-          hint={`Cost of goods ${new Intl.NumberFormat("en-PK", {
-            notation: "compact",
-            maximumFractionDigits: 1,
-          }).format(data.sales.cost)}`}
+          hint={`Cost of goods ${compact(data.sales.cost)}`}
         />
         <StatTile
           label="Purchase spend"

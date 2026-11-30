@@ -727,6 +727,12 @@ export type DashboardData = {
   lowStock: LowStockProduct[];
   /** Data points for the main dashboard chart. */
   charts: ChartData[];
+  /** Running costs of the shop (rent, salaries, ...). */
+  expenses: {
+    allTime: number;
+    thisMonth: number;
+    today: number;
+  };
 };
 
 // -----------------------------------------------------------------------------------------------------------------------------
