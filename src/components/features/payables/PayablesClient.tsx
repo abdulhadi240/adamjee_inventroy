@@ -117,7 +117,7 @@ function PayableFormModal({
           amount: String(Number(p.amount)),
           method: p.payment_method || "Cash",
           bank: p.bank_name ?? "",
-        }))
+        })),
     );
   }, [isOpen, payable]);
 
@@ -135,7 +135,7 @@ function PayableFormModal({
 
   const updateRow = (key: string, patch: Partial<PaymentRow>) =>
     setRows((prev) =>
-      prev.map((row) => (row.key === key ? { ...row, ...patch } : row))
+      prev.map((row) => (row.key === key ? { ...row, ...patch } : row)),
     );
 
   const addRow = (amount: number, method = "Cash") =>
@@ -199,7 +199,11 @@ function PayableFormModal({
           >
             Cancel
           </Button>
-          <Button type="submit" form="payable-form" disabled={!valid || isSaving}>
+          <Button
+            type="submit"
+            form="payable-form"
+            disabled={!valid || isSaving}
+          >
             {isSaving ? "Saving…" : payable ? "Save changes" : "Add payment"}
           </Button>
         </>
@@ -219,7 +223,7 @@ function PayableFormModal({
               placeholder="e.g., Hafeez Traders"
               autoFocus
               required
-              className="field"
+              className="field no-list-arrow"
             />
             <datalist id="payable-payees">
               {payees.map((name) => (
@@ -367,23 +371,8 @@ function PayableFormModal({
               onClick={() => addRow(Math.max(balance, 0))}
             >
               <Plus className="size-3.5" />
-              {rows.length === 0 ? "Pay in full" : "Add payment"}
+              Add payment
             </Button>
-            {rows.length === 0 && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                disabled={totalValue <= 0}
-                onClick={() => {
-                  const half = Math.ceil(totalValue / 2);
-                  addRow(half, "Cash");
-                  addRow(totalValue - half, "Bank Transfer");
-                }}
-              >
-                Half cash, half transfer
-              </Button>
-            )}
             <p
               className={`ml-auto text-sm font-semibold tabular-nums ${
                 overpaid
@@ -445,7 +434,7 @@ export default function PayablesClient() {
       PAGE_SIZE,
       statusFilter,
       start ? toDayString(start) : null,
-      searchQuery
+      searchQuery,
     )
       .then((res) => {
         if (stale) return;
@@ -508,7 +497,7 @@ export default function PayablesClient() {
       `Delete the ${formatCurrency(payable.total_amount)} payment to ${
         payable.payee_name
       }? Its payment history goes too.`,
-      { confirmLabel: "Delete", danger: true }
+      { confirmLabel: "Delete", danger: true },
     );
     if (!ok) return;
     startDeleting(async () => {
@@ -634,10 +623,10 @@ export default function PayablesClient() {
                 const owed = Math.max(
                   Number(payable.total_amount) -
                     Number(payable.amount_paid ?? 0),
-                  0
+                  0,
                 );
                 const payments = [...(payable.payments ?? [])].sort(
-                  (a, b) => a.paid_on.localeCompare(b.paid_on) || a.id - b.id
+                  (a, b) => a.paid_on.localeCompare(b.paid_on) || a.id - b.id,
                 );
                 return (
                   <motion.tr
@@ -679,8 +668,9 @@ export default function PayablesClient() {
                         >
                           {formatDate(payment.paid_on)} ·{" "}
                           {payment.payment_method || "Cash"}
-                          {payment.bank_name ? ` · ${payment.bank_name}` : ""}{" "}
-                          ·{" "}
+                          {payment.bank_name
+                            ? ` · ${payment.bank_name}`
+                            : ""} ·{" "}
                           <span className="font-medium text-ink">
                             {formatCurrency(payment.amount)}
                           </span>

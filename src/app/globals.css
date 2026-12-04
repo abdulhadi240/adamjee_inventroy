@@ -138,6 +138,11 @@ h3,
   }
 }
 
+/* A text field with suggestions, without the browser's dropdown arrow */
+.no-list-arrow::-webkit-calendar-picker-indicator {
+  display: none !important;
+}
+
 /* Hide number input spinners */
 .no-spinner::-webkit-inner-spin-button,
 .no-spinner::-webkit-outer-spin-button {
