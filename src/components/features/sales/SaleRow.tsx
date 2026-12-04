@@ -57,6 +57,21 @@ export default function SaleRow({
   const allPayments = [...(sale.payments ?? [])].sort(
     (a, b) => a.paid_on.localeCompare(b.paid_on) || a.id - b.id,
   );
+  /** "Cash", or "Bank Transfer · Meezan Bank" when a bank was recorded. */
+  const methodLabel = (payment: (typeof allPayments)[number]) => {
+    const method = payment.payment_method || sale.payment_method || "Cash";
+    return payment.bank_name ? `${method} · ${payment.bank_name}` : method;
+  };
+
+  // What came in by each method (and bank), in the order first received
+  const methodTotals: { label: string; amount: number }[] = [];
+  for (const payment of allPayments) {
+    const label = methodLabel(payment);
+    const entry = methodTotals.find((m) => m.label === label);
+    if (entry) entry.amount += Number(payment.amount);
+    else methodTotals.push({ label, amount: Number(payment.amount) });
+  }
+
   const instalments =
     allPayments.length > 1 || (allPayments.length === 1 && owed > 0)
       ? allPayments
@@ -134,7 +149,7 @@ export default function SaleRow({
             key={payment.id}
             className="whitespace-nowrap text-[11px] text-muted"
           >
-            {formatDate(payment.paid_on)} ·{" "}
+            {formatDate(payment.paid_on)} · {methodLabel(payment)} ·{" "}
             <span className="font-medium text-ink">
               {formatCurrency(payment.amount)}
             </span>
@@ -147,7 +162,23 @@ export default function SaleRow({
         )}
       </td>
 
-      <td className="hidden text-muted lg:table-cell">{sale.payment_method}</td>
+      <td className="hidden text-muted lg:table-cell">
+        {methodTotals.length > 1 ? (
+          // Paid more than one way: how much came in by each
+          <div className="flex flex-col gap-0.5">
+            {methodTotals.map((entry) => (
+              <p key={entry.label} className="whitespace-nowrap text-xs">
+                {entry.label}{" "}
+                <span className="font-semibold tabular-nums text-ink">
+                  {formatCurrency(entry.amount)}
+                </span>
+              </p>
+            ))}
+          </div>
+        ) : (
+          (methodTotals[0]?.label ?? sale.payment_method)
+        )}
+      </td>
 
       <td>
         <PaymentBadge status={status} />
