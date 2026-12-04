@@ -4,7 +4,7 @@ import Link from "next/link";
 import { motion } from "motion/react";
 import {
   Boxes,
-  ClipboardList,
+  ArrowUpFromLine,
   PackagePlus,
   ShoppingCart,
   TriangleAlert,
@@ -41,7 +41,7 @@ export default function DashboardHero({
 
   const actions = [
     { href: "/sales", label: "New sale", icon: ShoppingCart, primary: true },
-    { href: "/orders", label: "Restock", icon: ClipboardList },
+    { href: "/payments", label: "Pay supplier", icon: ArrowUpFromLine },
     { href: "/inventory", label: "Add product", icon: PackagePlus },
   ];
 

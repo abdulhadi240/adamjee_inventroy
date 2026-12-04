@@ -143,6 +143,12 @@ export default function SaleRow({
               Received {formatCurrency(amountReceived(sale))}
             </p>
           )}
+        {/* Paid in one go: just how it was paid */}
+        {instalments.length === 0 && methodTotals.length > 0 && (
+          <p className="whitespace-nowrap text-[11px] text-muted">
+            {methodTotals[0].label}
+          </p>
+        )}
         {/* Each payment on its own line when the money came in instalments */}
         {instalments.map((payment) => (
           <p
@@ -159,24 +165,6 @@ export default function SaleRow({
           <p className="whitespace-nowrap text-[11px] font-semibold text-amber-700">
             Owed {formatCurrency(owed)}
           </p>
-        )}
-      </td>
-
-      <td className="hidden text-muted lg:table-cell">
-        {methodTotals.length > 1 ? (
-          // Paid more than one way: how much came in by each
-          <div className="flex flex-col gap-0.5">
-            {methodTotals.map((entry) => (
-              <p key={entry.label} className="whitespace-nowrap text-xs">
-                {entry.label}{" "}
-                <span className="font-semibold tabular-nums text-ink">
-                  {formatCurrency(entry.amount)}
-                </span>
-              </p>
-            ))}
-          </div>
-        ) : (
-          (methodTotals[0]?.label ?? sale.payment_method)
         )}
       </td>
 

@@ -20,6 +20,8 @@ export async function getDashboardStats(period: string = "monthly") {
     { data: salesItems },
     { data: chartData, error: chartError },
     { data: expenseRows, error: expensesError },
+    { data: payoutRows },
+    { data: openPayables },
   ] = await Promise.all([
     supabase
       .rpc("get_dashboard_card_stats", { p_user_id: user.id })
@@ -50,6 +52,11 @@ export async function getDashboardStats(period: string = "monthly") {
       p_period: period,
     }),
     supabase.from("expenses").select("amount, expense_date"),
+    supabase.from("payable_payments").select("amount, paid_on"),
+    supabase
+      .from("payables")
+      .select("total_amount, amount_paid")
+      .neq("payment_status", "Paid"),
   ]);
 
   if (salesError) {
@@ -75,6 +82,25 @@ export async function getDashboardStats(period: string = "monthly") {
     expenses.allTime += amount;
     if (row.expense_date >= monthStart) expenses.thisMonth += amount;
     if (row.expense_date === today) expenses.today += amount;
+  }
+
+  // Money paid out to suppliers and others, and what is still owed to them
+  const payouts = {
+    paidToday: 0,
+    paidThisMonth: 0,
+    stillToPay: 0,
+    openCount: openPayables?.length ?? 0,
+  };
+  for (const row of payoutRows ?? []) {
+    const amount = Number(row.amount);
+    if (row.paid_on >= monthStart) payouts.paidThisMonth += amount;
+    if (row.paid_on === today) payouts.paidToday += amount;
+  }
+  for (const row of openPayables ?? []) {
+    payouts.stillToPay += Math.max(
+      Number(row.total_amount) - Number(row.amount_paid ?? 0),
+      0
+    );
   }
 
   const totalRevenue = salesStats?.total_revenue || 0;
@@ -156,5 +182,6 @@ export async function getDashboardStats(period: string = "monthly") {
     lowStock,
     charts: (chartData as ChartData[]) || [],
     expenses,
+    payouts,
   };
 }

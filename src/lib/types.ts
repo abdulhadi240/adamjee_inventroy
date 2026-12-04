@@ -422,6 +422,36 @@ export type DebtSale = {
   payments: Sale["payments"];
 };
 
+/** Money the shop pays to someone else, with the payments made against it. */
+export type Payable = {
+  id: number;
+  payee_name: string;
+  description: string | null;
+  total_amount: number;
+  /** YYYY-MM-DD */
+  entry_date: string;
+  amount_paid: number;
+  /** Paid, Partial, or Debt (nothing paid yet). */
+  payment_status: string;
+  payments: {
+    id: number;
+    amount: number;
+    /** YYYY-MM-DD */
+    paid_on: string;
+    payment_method: string | null;
+    bank_name: string | null;
+  }[];
+};
+
+/** Totals shown above the outgoing payments list. */
+export type PayableStats = {
+  paidToday: number;
+  paidThisMonth: number;
+  /** What the shop still owes on entries not paid in full. */
+  stillToPay: number;
+  openCount: number;
+};
+
 /** One of the shop's bank accounts; only its name is kept. */
 export type BankAccount = {
   id: number;
@@ -794,6 +824,13 @@ export type DashboardData = {
   lowStock: LowStockProduct[];
   /** Data points for the main dashboard chart. */
   charts: ChartData[];
+  /** Money paid out to suppliers and others, and what is still owed to them. */
+  payouts: {
+    paidToday: number;
+    paidThisMonth: number;
+    stillToPay: number;
+    openCount: number;
+  };
   /** Running costs of the shop (rent, salaries, ...). */
   expenses: {
     allTime: number;

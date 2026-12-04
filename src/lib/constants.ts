@@ -5,11 +5,11 @@ import {
   BundlesIcon,
   ReportsIcon,
   SuppliersIcon,
-  OrdersIcon,
   SalesIcon,
   CustomersIcon,
   ExpensesIcon,
   DebtsIcon,
+  PaymentsOutIcon,
   SettingsIcon,
 } from "@/components/icons";
 import type { LucideIcon } from "lucide-react";
@@ -41,7 +41,6 @@ export const NAV_SECTIONS: NavSection[] = [
       { href: "/inventory", label: "Inventory", icon: InventoryIcon },
       { href: "/bundles", label: "Bundles", icon: BundlesIcon },
       { href: "/categories", label: "Categories", icon: CategoriesIcon },
-      { href: "/orders", label: "Purchase Orders", icon: OrdersIcon },
       { href: "/suppliers", label: "Suppliers", icon: SuppliersIcon },
     ],
   },
@@ -56,6 +55,7 @@ export const NAV_SECTIONS: NavSection[] = [
     title: "Money",
     links: [
       { href: "/debts", label: "Debts", icon: DebtsIcon },
+      { href: "/payments", label: "Payments", icon: PaymentsOutIcon },
       { href: "/expenses", label: "Expenses", icon: ExpensesIcon },
     ],
   },

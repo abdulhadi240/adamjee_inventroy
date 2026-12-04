@@ -3,7 +3,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { Product, StockStats } from "@/lib/types";
 import ProductOverviewTab from "@/components/features/product/ProductOverviewTab";
-import ProductPurchaseTab from "@/components/features/product/ProductPurchaseTab";
 import ProductHistoryTab from "@/components/features/product/ProductHistoryTab";
 
 interface TabsProps {
@@ -15,7 +14,6 @@ interface TabsProps {
 
 const TABS = [
   { id: "overview", label: "Overview" },
-  { id: "purchases", label: "Restock" },
   { id: "history", label: "History" },
 ];
 
@@ -64,7 +62,6 @@ export default function Tabs({
           {activeTab === "overview" && (
             <ProductOverviewTab product={product} stockStats={stockStats} />
           )}
-          {activeTab === "purchases" && <ProductPurchaseTab product={product} />}
           {activeTab === "history" && <ProductHistoryTab product={product} />}
         </motion.div>
       </AnimatePresence>

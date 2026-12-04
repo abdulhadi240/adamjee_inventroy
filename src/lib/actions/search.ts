@@ -46,18 +46,11 @@ export async function globalSearch(query: string): Promise<SearchResult[]> {
     .ilike("invoice_code", `%${query}%`)
     .limit(limitPerCategory);
 
-  const ordersPromise = supabase
-    .from("orders")
-    .select("id, po_code, status, total_cost")
-    .ilike("po_code", `%${query}%`)
-    .limit(limitPerCategory);
-
-  const [products, suppliers, customers, sales, orders] = await Promise.all([
+  const [products, suppliers, customers, sales] = await Promise.all([
     productsPromise,
     suppliersPromise,
     customersPromise,
     salesPromise,
-    ordersPromise,
   ]);
 
   products.data?.forEach((p) => {
@@ -97,16 +90,6 @@ export async function globalSearch(query: string): Promise<SearchResult[]> {
       subtitle: `Total: ${formatCurrency(s.total_amount)}`,
       type: "sale",
       url: `/sales?search=${s.invoice_code}`,
-    });
-  });
-
-  orders.data?.forEach((o) => {
-    results.push({
-      id: o.id,
-      title: o.po_code,
-      subtitle: `${o.status} • Total: ${formatCurrency(o.total_cost)}`,
-      type: "order",
-      url: `/orders?search=${o.po_code}`,
     });
   });
 

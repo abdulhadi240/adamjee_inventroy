@@ -38,10 +38,10 @@ export default function SalesPurchaseChart({ data }: { data: ChartData[] }) {
     router.push(`?period=${period}`, { scroll: false });
 
   return (
-    <AnimatedCard className="lg:col-span-2">
+    <AnimatedCard className="lg:col-span-3">
       <CardHeader
-        title="Sales vs purchases"
-        subtitle="Revenue against completed restock spend"
+        title="Sales"
+        subtitle="Payments received in each period"
         icon={ChartColumnBig}
         action={
           <div className="flex rounded-full border border-line bg-canvas p-0.5">
@@ -68,15 +68,6 @@ export default function SalesPurchaseChart({ data }: { data: ChartData[] }) {
         }
       />
 
-      <div className="mb-2 flex items-center gap-4 text-[11px] text-muted">
-        <span className="flex items-center gap-1.5">
-          <span className="size-2 rounded-full bg-navy-700" /> Sales
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="size-2 rounded-full bg-navy-400" /> Purchases
-        </span>
-      </div>
-
       <div className="h-[260px] w-full">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data} margin={{ top: 5, right: 4, left: -18, bottom: 0 }} barGap={4}>
@@ -92,17 +83,8 @@ export default function SalesPurchaseChart({ data }: { data: ChartData[] }) {
               name="Sales"
               fill={CHART_COLORS.navy}
               radius={[4, 4, 0, 0]}
-              maxBarSize={18}
+              maxBarSize={28}
               animationDuration={900}
-            />
-            <Bar
-              dataKey="purchase"
-              name="Purchases"
-              fill={CHART_COLORS.navyLight}
-              radius={[4, 4, 0, 0]}
-              maxBarSize={18}
-              animationDuration={900}
-              animationBegin={150}
             />
           </BarChart>
         </ResponsiveContainer>

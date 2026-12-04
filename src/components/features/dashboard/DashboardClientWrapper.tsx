@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { createBrowserClient } from "@supabase/ssr";
 import {
   Coins,
-  PackageMinus,
+  HandCoins,
   PiggyBank,
   ShoppingBag,
   TrendingUp,
@@ -15,9 +15,8 @@ import {
 import DashboardHero from "@/components/features/dashboard/DashboardHero";
 import BestSellingTable from "@/components/features/dashboard/BestSellingTable";
 import LowStockList from "@/components/features/dashboard/LowStockList";
-import PurchasePipeline from "@/components/features/dashboard/PurchasePipeline";
+import PaymentsOutCard from "@/components/features/dashboard/PaymentsOutCard";
 import SalesPurchaseChart from "@/components/features/dashboard/SalesPurchaseChart";
-import OrderSummaryChart from "@/components/features/dashboard/OrderSummaryChart";
 import { Stagger, StatTile } from "@/components/ui/motion";
 import { DashboardData } from "@/lib/types";
 
@@ -39,9 +38,9 @@ export default function DashboardClientWrapper({
     for (const table of [
       "sales",
       "sales_items",
-      "orders",
       "products",
       "expenses",
+      "payables",
     ]) {
       channel.on(
         "postgres_changes",
@@ -115,25 +114,24 @@ export default function DashboardClientWrapper({
           hint={`Cost of goods ${compact(data.sales.cost)}`}
         />
         <StatTile
-          label="Purchase spend"
-          value={data.purchase.cost}
+          label="Still to pay"
+          value={data.payouts.stillToPay}
           format="currency"
-          icon={PackageMinus}
+          icon={HandCoins}
           tone="amber"
-          hint={`${data.purchase.purchase} purchase orders`}
+          hint={`Rs ${compact(data.payouts.paidThisMonth)} paid out this month`}
         />
       </Stagger>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <SalesPurchaseChart data={data.charts} />
-        <OrderSummaryChart data={data.charts} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <BestSellingTable products={data.bestSelling} />
         <div className="flex flex-col gap-4">
           <LowStockList products={data.lowStock} />
-          <PurchasePipeline purchase={data.purchase} products={data.products} />
+          <PaymentsOutCard payouts={data.payouts} products={data.products} />
         </div>
       </div>
     </div>

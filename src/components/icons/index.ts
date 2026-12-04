@@ -29,4 +29,5 @@ export {
   Users as CustomersIcon,
   Wallet as ExpensesIcon,
   HandCoins as DebtsIcon,
+  ArrowUpFromLine as PaymentsOutIcon,
 } from "lucide-react";

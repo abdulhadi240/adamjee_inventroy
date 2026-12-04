@@ -106,7 +106,6 @@ export default function SaleTable({
               <th className="hidden md:table-cell">Date</th>
               <th>Items</th>
               <th className="text-right">Total</th>
-              <th className="hidden lg:table-cell">Payment</th>
               <th>Status</th>
               <th className="text-right">Actions</th>
             </tr>
@@ -116,7 +115,7 @@ export default function SaleTable({
               sales.length === 0 &&
               [0, 1, 2, 3].map((i) => (
                 <tr key={`sk-${i}`}>
-                  <td colSpan={8}>
+                  <td colSpan={7}>
                     <div className="skeleton h-6" />
                   </td>
                 </tr>
