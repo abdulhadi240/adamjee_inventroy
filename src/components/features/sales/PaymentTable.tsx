@@ -170,6 +170,11 @@ export default function PaymentTable({
                   </td>
                   <td className="hidden text-muted lg:table-cell">
                     {payment.payment_method ?? sale.payment_method}
+                    {payment.bank_name && (
+                      <span className="block text-[11px]">
+                        {payment.bank_name}
+                      </span>
+                    )}
                   </td>
                   <td>
                     {owedAfter > 0 ? (

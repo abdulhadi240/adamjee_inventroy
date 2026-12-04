@@ -27,18 +27,27 @@ export async function insertSale(
   const replacementsJSON = formData.get("replacements") as string | null;
   // Set when an existing sale is being edited instead of a new one recorded
   const saleId = Number(formData.get("sale_id")) || null;
-  // What was paid and when: [{amount, paid_on}]
-  let payments: { amount: number; paid_on: string }[];
+  // What was paid, when and how: [{amount, paid_on, method, bank}]
+  let payments: {
+    amount: number;
+    paid_on: string;
+    method: string;
+    bank: string;
+  }[];
   let removeTradeIns: number[];
   try {
     payments = (
       JSON.parse((formData.get("payments") as string) || "[]") as {
         amount: unknown;
         paid_on: unknown;
+        method: unknown;
+        bank: unknown;
       }[]
     ).map((p) => ({
       amount: Number(p.amount),
       paid_on: String(p.paid_on ?? ""),
+      method: String(p.method ?? "").trim(),
+      bank: String(p.bank ?? "").trim(),
     }));
     removeTradeIns = (
       JSON.parse(
@@ -201,6 +210,9 @@ export async function insertSale(
         p_user_id: user.id,
         ...details,
         p_pay_in_full: payInFull,
+        // The bank a paid-on-the-spot sale went into, if it was not cash
+        p_bank_name:
+          ((formData.get("bank_name") as string) || "").trim() || null,
       });
 
   if (error) {
@@ -278,7 +290,7 @@ const SALE_FIELDS = `
       customer_id, notes,
       customer:customers ( name ),
       trade_ins:sale_trade_ins ( id, product_name, quantity, unit_value, product_id ),
-      payments:sale_payments ( id, amount, paid_on ),
+      payments:sale_payments ( id, amount, paid_on, payment_method, bank_name ),
       items:sales_items (
         quantity, price_at_sale, cost_at_sale, description, third_party_name,
         product_id, bundle_component_id,
@@ -308,7 +320,7 @@ export async function getPaginatedPayments(
     .from("sale_payments")
     .select(
       `
-      id, amount, paid_on, payment_method,
+      id, amount, paid_on, payment_method, bank_name,
       sale:sales!inner (${SALE_FIELDS}
       )
     `,

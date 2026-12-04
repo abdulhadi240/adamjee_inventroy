@@ -9,6 +9,7 @@ import {
   SalesIcon,
   CustomersIcon,
   ExpensesIcon,
+  DebtsIcon,
   SettingsIcon,
 } from "@/components/icons";
 import type { LucideIcon } from "lucide-react";
@@ -53,7 +54,10 @@ export const NAV_SECTIONS: NavSection[] = [
   },
   {
     title: "Money",
-    links: [{ href: "/expenses", label: "Expenses", icon: ExpensesIcon }],
+    links: [
+      { href: "/debts", label: "Debts", icon: DebtsIcon },
+      { href: "/expenses", label: "Expenses", icon: ExpensesIcon },
+    ],
   },
 ];
 

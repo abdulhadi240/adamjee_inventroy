@@ -109,6 +109,10 @@ h3,
   .data-table tbody tr:last-child td {
     @apply border-b-0;
   }
+  /* Totals row under a table */
+  .data-table tfoot td {
+    @apply border-t border-line bg-navy-50/40 px-4 py-3 align-middle;
+  }
 
   /* ---- Form controls ------------------------------------------------- */
   .field-label {

@@ -120,8 +120,15 @@ export default function SaleItemsModal({ sale, onClose }: SaleItemsModalProps) {
                       key={payment.id}
                       className="flex items-center justify-between gap-3 px-3 py-2 text-sm"
                     >
-                      <span className="text-muted">
+                      <span className="min-w-0 text-muted">
                         {formatDate(payment.paid_on)}
+                        {payment.payment_method && (
+                          <span className="text-xs">
+                            {" · "}
+                            {payment.payment_method}
+                            {payment.bank_name ? ` (${payment.bank_name})` : ""}
+                          </span>
+                        )}
                       </span>
                       <span className="font-semibold tabular-nums text-ink">
                         {formatCurrency(payment.amount)}

@@ -27,6 +27,8 @@ const statusOptions: DropdownOption[] = [
 const methodOptions: DropdownOption[] = [
   { label: "All methods", value: null },
   ...PAYMENT_METHODS,
+  // A sale paid with more than one method, e.g. part cash, part transfer
+  { label: "Split", value: "Split" },
 ];
 
 /** Stands for "sales with no customer"; real customer ids are numbers. */
@@ -135,8 +137,9 @@ export default function SaleClientWrapper({
       <OverallSales stats={stats} />
 
       <AnimatedCard flush className="overflow-hidden">
-        <div className="flex flex-col gap-3 p-5 pb-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-col gap-2.5">
+        <div className="flex flex-col gap-4 p-5 pb-4">
+          {/* Title and view switch on one line, filters on their own below */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <CardHeader
               title="Transactions"
               subtitle={
@@ -173,7 +176,7 @@ export default function SaleClientWrapper({
               ))}
             </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+          <div className="flex flex-wrap items-center gap-2">
             {view === "invoices" && (
               <FilterDropdown
                 label={

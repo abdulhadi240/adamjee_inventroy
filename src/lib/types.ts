@@ -360,6 +360,10 @@ export interface Sale {
     amount: number;
     /** YYYY-MM-DD */
     paid_on: string;
+    /** How this payment was made: Cash, Card or Bank Transfer. */
+    payment_method: string | null;
+    /** The bank account it went into, for card and transfer payments. */
+    bank_name: string | null;
   }[];
   /** Items received from the customer in replacement. */
   trade_ins: {
@@ -396,7 +400,32 @@ export type SalePayment = {
   /** YYYY-MM-DD */
   paid_on: string;
   payment_method: string | null;
+  bank_name: string | null;
   sale: Sale;
+};
+
+/** A sale with money still owed on it, as listed on the Debts page. */
+export type DebtSale = {
+  id: number;
+  invoice_code: string;
+  sale_date: string;
+  total_amount: number;
+  trade_in_total: number;
+  amount_paid: number | null;
+  payment_status: string;
+  customer_id: number | null;
+  customer: {
+    id: number;
+    name: string;
+    contact_number: number | string | null;
+  } | null;
+  payments: Sale["payments"];
+};
+
+/** One of the shop's bank accounts; only its name is kept. */
+export type BankAccount = {
+  id: number;
+  name: string;
 };
 
 /**
@@ -526,6 +555,44 @@ export interface FinancialSummary {
   /** What is left after expenses: grossProfit minus totalExpenses. */
   netProfit?: number;
 }
+
+/** The one-page report: sales, payments, profit and expenses for a period. */
+export type SummaryReport = {
+  /** YYYY-MM-DD */
+  startDay: string;
+  endDay: string;
+  /** Invoices dated in the period, paid or not. */
+  sales: {
+    count: number;
+    unitsSold: number;
+    value: number;
+    replacementValue: number;
+  };
+  /** Money that came in during the period, whenever the sale was made. */
+  payments: {
+    total: number;
+    count: number;
+    byMethod: {
+      method: string;
+      amount: number;
+      banks: { name: string; amount: number }[];
+    }[];
+    /** What customers owe as of today, across all sales. */
+    owedNow: number;
+  };
+  profit: {
+    revenue: number;
+    costOfGoods: number;
+    grossProfit: number;
+    expenses: number;
+    netProfit: number;
+  };
+  expenses: {
+    total: number;
+    count: number;
+    byCategory: { category: string; amount: number }[];
+  };
+};
 
 /** A running cost of the shop that is not a stock purchase. */
 export type Expense = {

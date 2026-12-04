@@ -28,4 +28,5 @@ export {
   ShoppingCart as SalesIcon,
   Users as CustomersIcon,
   Wallet as ExpensesIcon,
+  HandCoins as DebtsIcon,
 } from "lucide-react";

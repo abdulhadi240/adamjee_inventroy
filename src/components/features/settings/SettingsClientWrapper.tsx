@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { KeyRound, UserRound } from "lucide-react";
+import { KeyRound, Landmark, UserRound } from "lucide-react";
+import { BankAccountsSettings } from "./BankAccountsSettings";
 import { SecuritySettings } from "@/components/features/settings/SecuritySettings";
 import { ProfileSettings } from "./ProfileSettings";
 import { AnimatedCard, CardHeader, PageHeader } from "@/components/ui/motion";
@@ -25,6 +26,12 @@ const TABS = [
     icon: KeyRound,
     subtitle: "Change the password you sign in with",
   },
+  {
+    id: "banks",
+    label: "Bank accounts",
+    icon: Landmark,
+    subtitle: "The accounts you can pick when a payment comes in by card or transfer",
+  },
 ] as const;
 
 type TabId = (typeof TABS)[number]["id"];
@@ -41,7 +48,7 @@ export default function SettingsClientWrapper({
         title="Settings"
         description="Manage your account details and security."
         actions={
-          <div className="inline-flex gap-1 rounded-full border border-line bg-white p-1 shadow-card">
+          <div className="inline-flex flex-wrap gap-1 rounded-3xl border border-line bg-white p-1 shadow-card">
             {TABS.map((tab) => {
               const active = activeTab === tab.id;
               const Icon = tab.icon;
@@ -82,6 +89,8 @@ export default function SettingsClientWrapper({
           >
             {activeTab === "profile" ? (
               <ProfileSettings user={user} />
+            ) : activeTab === "banks" ? (
+              <BankAccountsSettings />
             ) : (
               <SecuritySettings />
             )}

@@ -843,6 +843,13 @@ export default function BulkImport({
                   {row.type}
                 </span>
               )}
+              {/* On a phone the totals sit under the name instead of beside it */}
+              <span className="mt-0.5 block text-xs tabular-nums text-muted sm:hidden">
+                {qty} × {formatCurrency(parseAmount(row.cost) ?? 0)} ={" "}
+                <span className="font-semibold text-ink">
+                  {formatCurrency(lineTotal(row))}
+                </span>
+              </span>
             </span>
             <span className="hidden shrink-0 text-right sm:block">
               <span className="block text-sm font-semibold tabular-nums text-ink">

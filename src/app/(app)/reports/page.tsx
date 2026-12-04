@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { FileText } from "lucide-react";
 import { getReportData } from "@/lib/actions/reports";
 import { PageHeader } from "@/components/ui/motion";
 import ProfitChart from "@/components/features/reports/ProfitChart";
@@ -28,7 +30,22 @@ export default async function ReportsPage({
       <PageHeader
         title="Financial reports"
         description="Revenue, cost and profit, counted on the days payments were received."
-        actions={<DateRangeFilter key={`${start}-${end}`} />}
+        actions={
+          <>
+            <DateRangeFilter
+              key={`${start}-${end}`}
+              initialStart={start}
+              initialEnd={end}
+            />
+            <Link
+              href={`/reports/summary?start=${start}&end=${end}`}
+              className="inline-flex h-10 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-navy-700 px-4.5 text-sm font-semibold text-white transition-colors duration-150 hover:bg-navy-800 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-navy-500/20"
+            >
+              <FileText className="size-4" />
+              One-page report
+            </Link>
+          </>
+        }
       />
 
       {!data ? (

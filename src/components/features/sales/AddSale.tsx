@@ -44,9 +44,11 @@ import {
   SaleItem,
   ReplacementItem,
 } from "@/lib/types";
-import { PAYMENT_METHODS, PAYMENT_STATUSES } from "@/lib/constants";
+import { PAYMENT_METHODS } from "@/lib/constants";
 import DatePicker from "@/components/ui/DatePicker";
 import { PaymentBadge } from "@/components/features/sales/SaleRow";
+import SelectMenu from "@/components/ui/SelectMenu";
+import { createBankAccount, getBankAccounts } from "@/lib/actions/banks";
 import BundleContentsToggle, {
   countParts,
   useBundleContentsLookup,
@@ -62,7 +64,26 @@ const today = () => {
 };
 
 /** One payment in the list shown while editing a sale. */
-type PaymentRow = { key: string; date: string; amount: number };
+type PaymentRow = {
+  key: string;
+  date: string;
+  amount: number;
+  /** Cash, Card or Bank Transfer */
+  method: string;
+  /** The bank account it went into; unused for cash */
+  bank: string;
+};
+
+/** How a new sale is being paid. */
+type PayMode = "full" | "split" | "debt";
+
+const PAY_MODES: { label: string; value: PayMode }[] = [
+  { label: "Paid in full", value: "full" },
+  { label: "Split / partial", value: "split" },
+  { label: "Debt", value: "debt" },
+];
+
+const NEW_BANK = "__new_bank__";
 
 let nextPaymentKey = 0;
 
@@ -395,10 +416,16 @@ export default function AddSale({
   );
   const [saleDate, setSaleDate] = useState(today);
   const [paymentMethod, setPaymentMethod] = useState("Cash");
-  const [paymentStatus, setPaymentStatus] = useState("Paid");
-  // Money received now, when the customer pays only part of the amount
-  const [amountReceived, setAmountReceived] = useState(0);
-  // While editing: every payment received so far, each with its own day
+  // New sale only: paid in one go, split across methods / part-paid, or owed
+  const [payMode, setPayMode] = useState<PayMode>("full");
+  // The bank a paid-in-full sale went into, when it was not cash
+  const [bankName, setBankName] = useState("");
+  const [banks, setBanks] = useState<string[]>([]);
+  // Which bank picker asked for a new account: "full" or a payment row's key
+  const [bankTarget, setBankTarget] = useState<string | null>(null);
+  const [newBankName, setNewBankName] = useState("");
+  const [isAddingBank, startAddingBank] = useTransition();
+  // Every payment: the full list when editing, or the parts of a split
   const [payments, setPayments] = useState<PaymentRow[]>([]);
   // While editing: replacement items to take off the sale when it is saved
   const [removedTradeIns, setRemovedTradeIns] = useState<number[]>([]);
@@ -495,32 +522,100 @@ export default function AddSale({
   const amountDue = totalAmount - replacementTotal;
   const due = Math.max(amountDue, 0);
 
-  // A new sale takes one payment now; an existing one has a list of them
-  const isPartial = !isEdit && paymentStatus === "Partial";
-  const received = isEdit
+  // An existing sale and a split payment are both a list of payments
+  const usesList = isEdit || payMode === "split";
+  const received = usesList
     ? payments.reduce((acc, p) => acc + p.amount, 0)
-    : isPartial
-      ? Math.min(amountReceived, due)
-      : paymentStatus === "Paid"
-        ? due
-        : 0;
+    : payMode === "full"
+      ? due
+      : 0;
   const balance = due - received;
   const overpaid = received > due;
   const derivedStatus =
     received >= due ? "Paid" : received > 0 ? "Partial" : "Debt";
 
-  const paymentsPayload = isEdit
+  const paymentsPayload = usesList
     ? payments
         .filter((p) => p.amount > 0)
-        .map((p) => ({ amount: p.amount, paid_on: p.date }))
-    : isPartial && amountReceived > 0
-      ? [{ amount: Math.min(amountReceived, due), paid_on: saleDate }]
-      : [];
+        .map((p) => ({
+          amount: p.amount,
+          // A new sale's payments are all received on the day of the sale
+          paid_on: isEdit ? p.date : saleDate,
+          method: p.method,
+          bank: p.method === "Cash" ? "" : p.bank,
+        }))
+    : [];
 
   const updatePayment = (key: string, patch: Partial<PaymentRow>) =>
     setPayments((prev) =>
       prev.map((p) => (p.key === key ? { ...p, ...patch } : p)),
     );
+
+  const newPayment = (amount: number, method = "Cash"): PaymentRow => ({
+    key: `pay-${++nextPaymentKey}`,
+    date: today(),
+    amount,
+    method,
+    bank: method === "Cash" ? "" : (banks[0] ?? ""),
+  });
+
+  /** Half in cash, half by bank transfer. */
+  const splitInHalf = () => {
+    const half = Math.ceil(due / 2);
+    setPayments([
+      newPayment(half, "Cash"),
+      newPayment(due - half, "Bank Transfer"),
+    ]);
+  };
+
+  const changePayMode = (mode: string) => {
+    setPayMode(mode as PayMode);
+    // Start a split from the usual case: half cash, half transfer
+    if (mode === "split" && payments.length === 0) splitInHalf();
+  };
+
+  const bankOptions = (current: string) => [
+    ...[...new Set([...banks, ...(current ? [current] : [])])].map((name) => ({
+      value: name,
+      label: name,
+    })),
+    { value: NEW_BANK, label: "+ Add bank account…" },
+  ];
+
+  /** Sets the bank on the paid-in-full choice or on one payment row. */
+  const assignBank = (target: string, name: string) => {
+    if (target === "full") setBankName(name);
+    else updatePayment(target, { bank: name });
+  };
+
+  const pickBank = (target: string) => (value: string) => {
+    if (value === NEW_BANK) {
+      setNewBankName("");
+      setBankTarget(target);
+    } else {
+      assignBank(target, value);
+    }
+  };
+
+  const saveNewBank = (e: React.FormEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const target = bankTarget;
+    if (!target || !newBankName.trim() || isAddingBank) return;
+    startAddingBank(async () => {
+      const result = await createBankAccount(newBankName);
+      if (result.success && result.data) {
+        const name = result.data.name;
+        setBanks((prev) =>
+          [...new Set([...prev, name])].sort((a, b) => a.localeCompare(b)),
+        );
+        assignBank(target, name);
+        setBankTarget(null);
+      } else {
+        notify(result.message);
+      }
+    });
+  };
   const hasLines = items.length > 0 || lockedItems.length > 0;
   // What the cart would cost at each product's regular price
   const regularTotal = items.reduce(
@@ -539,8 +634,8 @@ export default function AddSale({
     formRef.current?.reset();
     setItems([]);
     setReplacements([]);
-    setPaymentStatus("Paid");
-    setAmountReceived(0);
+    setPayMode("full");
+    setBankName("");
     setPayments([]);
     setRemovedTradeIns([]);
     setPaymentMethod("Cash");
@@ -553,6 +648,18 @@ export default function AddSale({
     setShowForm(false);
     onEditClose?.();
   }, [onEditClose]);
+
+  // The bank accounts to offer, fresh each time the form opens
+  useEffect(() => {
+    if (!showForm) return;
+    let stale = false;
+    getBankAccounts().then((data) => {
+      if (!stale) setBanks(data.map((b) => b.name));
+    });
+    return () => {
+      stale = true;
+    };
+  }, [showForm]);
 
   // Opening a sale for editing fills the form in with it
   const editId = editSale?.id ?? null;
@@ -602,9 +709,14 @@ export default function AddSale({
         ? new Date(editSale.sale_date).toISOString().split("T")[0]
         : today(),
     );
-    setPaymentMethod(editSale.payment_method || "Cash");
-    setPaymentStatus(editSale.payment_status || "Paid");
-    setAmountReceived(Number(editSale.amount_paid ?? 0));
+    // "Split" describes a whole sale; a single payment is never "Split"
+    const saleMethod =
+      editSale.payment_method && editSale.payment_method !== "Split"
+        ? editSale.payment_method
+        : "Cash";
+    setPaymentMethod(saleMethod);
+    setPayMode("full");
+    setBankName("");
     setPayments(
       [...(editSale.payments ?? [])]
         .sort((a, b) => a.paid_on.localeCompare(b.paid_on) || a.id - b.id)
@@ -612,6 +724,8 @@ export default function AddSale({
           key: `pay-${++nextPaymentKey}`,
           date: p.paid_on,
           amount: Number(p.amount),
+          method: p.payment_method || saleMethod,
+          bank: p.bank_name ?? "",
         })),
     );
     setRemovedTradeIns([]);
@@ -749,7 +863,7 @@ export default function AddSale({
                 ? "Processing…"
                 : isEdit
                   ? "Save changes"
-                  : paymentStatus === "Debt"
+                  : received <= 0
                     ? "Save as debt"
                     : `Charge ${formatCurrency(received)}`}
             </Button>
@@ -781,7 +895,21 @@ export default function AddSale({
           <input
             type="hidden"
             name="pay_in_full"
-            value={!isEdit && paymentStatus === "Paid" ? "1" : "0"}
+            value={!isEdit && payMode === "full" ? "1" : "0"}
+          />
+          <input
+            type="hidden"
+            name="payment_method"
+            value={usesList ? (payments[0]?.method ?? "Cash") : paymentMethod}
+          />
+          <input
+            type="hidden"
+            name="bank_name"
+            value={
+              !usesList && payMode === "full" && paymentMethod !== "Cash"
+                ? bankName
+                : ""
+            }
           />
           <input
             type="hidden"
@@ -809,168 +937,208 @@ export default function AddSale({
               onChange={setSaleDate}
               required
             />
-            <Segmented
-              name="payment_method"
-              label="Payment method"
-              options={PAYMENT_METHODS}
-              value={paymentMethod}
-              onChange={setPaymentMethod}
-            />
-            {isEdit ? (
-              <div>
-                <p className="field-label">Payment status</p>
-                <div className="flex h-10.5 items-center gap-2">
-                  <PaymentBadge status={derivedStatus} />
-                  <span className="text-xs text-muted">
-                    Follows the payments below
-                  </span>
-                </div>
-              </div>
-            ) : (
-              <Segmented
-                name="payment_status"
-                label="Payment status"
-                options={PAYMENT_STATUSES}
-                value={paymentStatus}
-                onChange={setPaymentStatus}
-              />
-            )}
           </div>
 
-          {/* Every payment received for an existing sale */}
-          {isEdit && (
-            <div className="rounded-2xl border border-line bg-canvas/60 p-4">
-              <div className="mb-2 flex items-center justify-between gap-3">
-                <p className="text-sm font-semibold text-ink">Payments</p>
-                <span className="text-xs tabular-nums text-muted">
-                  Received {formatCurrency(received)} of {formatCurrency(due)}
-                </span>
-              </div>
-
-              {payments.length > 0 ? (
-                <ul className="flex flex-col gap-2">
-                  {payments.map((payment, index) => (
-                    <li
-                      key={payment.key}
-                      className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2"
-                    >
-                      <span className="grid size-6 shrink-0 place-items-center rounded-full bg-canvas text-[11px] font-bold tabular-nums text-muted">
-                        {index + 1}
-                      </span>
-                      <div className="min-w-36 flex-1">
-                        <DatePicker
-                          variant="compact"
-                          aria-label={`Date of payment ${index + 1}`}
-                          value={payment.date}
-                          onChange={(date) =>
-                            updatePayment(payment.key, { date })
-                          }
-                        />
-                      </div>
-                      <PriceInput
-                        size="sm"
-                        label={`Amount of payment ${index + 1}`}
-                        value={payment.amount}
-                        onChange={(amount) =>
-                          updatePayment(payment.key, { amount })
-                        }
-                        className="w-32"
-                      />
-                      <button
-                        type="button"
-                        aria-label={`Remove payment ${index + 1}`}
-                        onClick={() =>
-                          setPayments((prev) =>
-                            prev.filter((p) => p.key !== payment.key),
-                          )
-                        }
-                        className="grid size-8 cursor-pointer place-items-center rounded-full text-muted transition-colors hover:bg-rose-50 hover:text-rose-600"
-                      >
-                        <Trash2 className="size-3.5" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="rounded-xl border border-dashed border-line bg-white px-3 py-3 text-xs text-muted">
-                  Nothing has been received for this sale yet.
-                </p>
-              )}
-
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={balance <= 0}
-                  title={balance <= 0 ? "Nothing is owed" : undefined}
-                  onClick={() =>
-                    setPayments((prev) => [
-                      ...prev,
-                      {
-                        key: `pay-${++nextPaymentKey}`,
-                        date: today(),
-                        amount: Math.max(balance, 0),
-                      },
-                    ])
-                  }
-                >
-                  <Plus className="size-3.5" />
-                  Add payment
-                </Button>
-                <p
-                  className={`text-sm font-semibold tabular-nums ${
-                    overpaid
-                      ? "text-rose-600"
-                      : balance > 0
-                        ? "text-amber-700"
-                        : "text-emerald-700"
-                  }`}
-                >
-                  {overpaid
-                    ? `${formatCurrency(received - due)} too much`
-                    : balance > 0
-                      ? `${formatCurrency(balance)} still owed`
-                      : "Paid in full"}
-                </p>
-              </div>
-              <p className="mt-2 text-xs text-muted">
-                {overpaid
-                  ? "The payments add up to more than the sale. Lower or remove one before saving."
-                  : "Each payment counts toward the sales of the day it was received. A new payment starts at today with the amount still owed; change either."}
-              </p>
+          {/* How the sale is paid */}
+          <div className="rounded-2xl border border-line bg-canvas/60 p-4">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <p className="text-sm font-semibold text-ink">Payment</p>
+              <span className="flex items-center gap-2">
+                {usesList && (
+                  <span className="text-xs tabular-nums text-muted">
+                    {formatCurrency(received)} of {formatCurrency(due)}
+                  </span>
+                )}
+                <PaymentBadge status={derivedStatus} />
+              </span>
             </div>
-          )}
 
-          {isPartial && (
-            <div className="flex flex-wrap items-end gap-x-6 gap-y-3 rounded-2xl border border-line bg-canvas/60 p-4">
-              <div className="w-44">
-                <p className="field-label">Amount received</p>
-                <PriceInput
-                  label="Amount received"
-                  value={amountReceived}
-                  onChange={setAmountReceived}
+            {!isEdit && (
+              <Segmented
+                name="pay_mode"
+                label="How is it paid?"
+                options={PAY_MODES}
+                value={payMode}
+                onChange={changePayMode}
+              />
+            )}
+
+            {/* One payment for the whole amount */}
+            {!isEdit && payMode === "full" && (
+              <div className="mt-3 grid gap-4 sm:grid-cols-2">
+                <Segmented
+                  name="payment_method_choice"
+                  label="Paid by"
+                  options={PAYMENT_METHODS}
+                  value={paymentMethod}
+                  onChange={setPaymentMethod}
                 />
+                {paymentMethod !== "Cash" && (
+                  <SelectMenu
+                    id="sale_bank"
+                    label="Bank account (optional)"
+                    placeholder="Choose a bank…"
+                    value={bankName}
+                    onChange={pickBank("full")}
+                    options={bankOptions(bankName)}
+                    searchable={banks.length > 8}
+                  />
+                )}
               </div>
-              <div className="pb-0.5">
-                <p className="text-[11px] text-muted">Still owed</p>
-                <p
-                  className={`text-base font-semibold tabular-nums ${
-                    balance > 0 ? "text-amber-700" : "text-emerald-700"
-                  }`}
-                >
-                  {formatCurrency(balance)}
+            )}
+
+            {!isEdit && payMode === "debt" && (
+              <p className="mt-3 text-xs text-muted">
+                Nothing is received now. Record the payments later by editing
+                the sale.
+              </p>
+            )}
+
+            {/* Several payments: a split, a part payment, or a sale's history */}
+            {usesList && (
+              <div className={isEdit ? "" : "mt-3"}>
+                {payments.length > 0 ? (
+                  <ul className="flex flex-col gap-2">
+                    {payments.map((payment, index) => (
+                      <li
+                        key={payment.key}
+                        className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-white px-3 py-2"
+                      >
+                        <span className="grid size-6 shrink-0 place-items-center rounded-full bg-canvas text-[11px] font-bold tabular-nums text-muted">
+                          {index + 1}
+                        </span>
+                        {isEdit && (
+                          <div className="w-36">
+                            <DatePicker
+                              variant="compact"
+                              aria-label={`Date of payment ${index + 1}`}
+                              value={payment.date}
+                              onChange={(date) =>
+                                updatePayment(payment.key, { date })
+                              }
+                            />
+                          </div>
+                        )}
+                        <PriceInput
+                          size="sm"
+                          label={`Amount of payment ${index + 1}`}
+                          value={payment.amount}
+                          onChange={(amount) =>
+                            updatePayment(payment.key, { amount })
+                          }
+                          className="w-32"
+                        />
+                        <div className="w-36">
+                          <SelectMenu
+                            id={`pay-method-${payment.key}`}
+                            label={`Method of payment ${index + 1}`}
+                            hideLabel
+                            size="sm"
+                            value={payment.method}
+                            onChange={(method) =>
+                              updatePayment(payment.key, {
+                                method,
+                                bank:
+                                  method === "Cash"
+                                    ? ""
+                                    : payment.bank || (banks[0] ?? ""),
+                              })
+                            }
+                            options={PAYMENT_METHODS}
+                          />
+                        </div>
+                        {payment.method !== "Cash" && (
+                          <div className="min-w-36 flex-1">
+                            <SelectMenu
+                              id={`pay-bank-${payment.key}`}
+                              label={`Bank account for payment ${index + 1}`}
+                              hideLabel
+                              size="sm"
+                              placeholder="Bank account…"
+                              value={payment.bank}
+                              onChange={pickBank(payment.key)}
+                              options={bankOptions(payment.bank)}
+                              searchable={banks.length > 8}
+                            />
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          aria-label={`Remove payment ${index + 1}`}
+                          onClick={() =>
+                            setPayments((prev) =>
+                              prev.filter((p) => p.key !== payment.key),
+                            )
+                          }
+                          className="ml-auto grid size-8 cursor-pointer place-items-center rounded-full text-muted transition-colors hover:bg-rose-50 hover:text-rose-600"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="rounded-xl border border-dashed border-line bg-white px-3 py-3 text-xs text-muted">
+                    {isEdit
+                      ? "Nothing has been received for this sale yet."
+                      : "No payments yet. Add one, or split the amount in half."}
+                  </p>
+                )}
+
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    disabled={balance <= 0}
+                    title={balance <= 0 ? "Nothing is owed" : undefined}
+                    onClick={() =>
+                      setPayments((prev) => [
+                        ...prev,
+                        newPayment(Math.max(balance, 0)),
+                      ])
+                    }
+                  >
+                    <Plus className="size-3.5" />
+                    Add payment
+                  </Button>
+                  {!isEdit && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      disabled={due <= 0}
+                      onClick={splitInHalf}
+                    >
+                      Half cash, half transfer
+                    </Button>
+                  )}
+                  <p
+                    className={`ml-auto text-sm font-semibold tabular-nums ${
+                      overpaid
+                        ? "text-rose-600"
+                        : balance > 0
+                          ? "text-amber-700"
+                          : "text-emerald-700"
+                    }`}
+                  >
+                    {overpaid
+                      ? `${formatCurrency(received - due)} too much`
+                      : balance > 0
+                        ? `${formatCurrency(balance)} still owed`
+                        : "Paid in full"}
+                  </p>
+                </div>
+                <p className="mt-2 text-xs text-muted">
+                  {overpaid
+                    ? "The payments add up to more than the sale. Lower or remove one before saving."
+                    : isEdit
+                      ? "Each payment counts toward the sales of the day it was received. A new payment starts at today with the amount still owed."
+                      : "Use one line per method, for example part cash and part bank transfer. Anything not covered is saved as owed."}
                 </p>
               </div>
-              <p className="basis-full text-xs text-muted">
-                {amountReceived >= Math.max(amountDue, 0) && amountDue > 0
-                  ? "That covers the whole amount, so the sale will be saved as Paid."
-                  : amountReceived <= 0
-                    ? "Enter what the customer paid now. With nothing received the sale is saved as Debt."
-                    : "You can update this later by editing the sale as more is paid."}
-              </p>
-            </div>
-          )}
+            )}
+          </div>
 
           {/* Add to cart */}
           <div className="rounded-2xl border border-line bg-canvas/60 p-4">
@@ -1497,6 +1665,45 @@ export default function AddSale({
       </Modal>
 
       {/* Quick-add popups, outside the sale <form> so forms never nest */}
+      <Modal
+        isOpen={bankTarget !== null}
+        onClose={() => setBankTarget(null)}
+        title="Add bank account"
+        description="Just a name, so you can pick it when a payment comes in."
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setBankTarget(null)}
+              disabled={isAddingBank}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              form="bank-form"
+              disabled={!newBankName.trim() || isAddingBank}
+            >
+              {isAddingBank ? "Adding…" : "Add bank"}
+            </Button>
+          </>
+        }
+      >
+        <form id="bank-form" onSubmit={saveNewBank}>
+          <label htmlFor="new_bank_name" className="field-label">
+            Bank account name
+          </label>
+          <input
+            id="new_bank_name"
+            value={newBankName}
+            onChange={(e) => setNewBankName(e.target.value)}
+            placeholder="e.g., Meezan Bank"
+            autoFocus
+            className="field"
+          />
+        </form>
+      </Modal>
       <ThirdPartyItemModal
         isOpen={showThirdParty}
         onClose={() => setShowThirdParty(false)}
